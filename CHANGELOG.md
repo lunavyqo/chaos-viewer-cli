@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Stock prompt: reuse open PRs** — if an unmerged PR already exists from the
+  same author/name, agents must update that PR (resolve conflicts) instead of
+  opening another.
+
 - **Experimental tracking is now default** — stock `chaos-viewer` prompt includes
   MATCH_RESULT / attempt tree / `matchProvenance` (formerly only
   `chaos-experimental`). Matched functions expect complete provenance under
