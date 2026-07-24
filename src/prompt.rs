@@ -616,6 +616,9 @@ BEFORE YOU FINISH
     log_attempt for the session. If bank is only fan-out JSON verify, use
     stamp_provenance when present.
 11. Open a PR when matched; PR author should match `author`.
+    If an OPEN (unmerged) PR already exists from this author/name/fork, do NOT
+    open another — update that PR (push to its branch, add the match, resolve
+    conflicts with the default branch). New PR only when none is open yet.
 12. Claims + cleanup (same as default footer — still required here):
     - You must have claimed via CLAIMS.md and/or the live API before work.
     - On byte-identical MATCH: do NOT unclaim/release that function — set
@@ -940,6 +943,14 @@ fn prompt_footer(project: &ProjectConfig, n: usize, opts: &PromptOptions) -> Str
         "(one function or a small related family per PR; note the compiler version and the function address)."
             .into(),
     );
+    let author = operator_github_handle(opts);
+    lines.push(format!(
+        "PR reuse: if you already have an OPEN (not merged) pull request under the same \
+author/name (\"{author}\" / your fork), do NOT open another PR for more matches. \
+Push updates onto that existing PR branch, add the new function(s) there, and \
+resolve any merge conflicts with the default branch. Only open a new PR when you \
+have no open PR yet for this work."
+    ));
     if opts.include_near_miss_draft {
         if let Some(note) = &project.near_miss_note {
             lines.push(String::new());
@@ -1430,6 +1441,8 @@ mod tests {
         assert!(text.contains("TARGET DISASSEMBLY (annotated, callees resolved):"));
         assert!(text.contains("Rules: no ROM"));
         assert!(text.contains("Matched means byte-identical"));
+        assert!(text.contains("PR reuse"));
+        assert!(text.contains("do NOT open another PR"));
         // Provenance / attempt tree (now stock default)
         assert!(text.contains("MATCH_RESULT"));
         assert!(text.contains("matchProvenance"));
