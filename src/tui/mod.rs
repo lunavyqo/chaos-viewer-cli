@@ -20,6 +20,7 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
 use reqwest::Client;
 
+use crate::attempts::{lock_is_mine, AttemptLog};
 use crate::claims::{
     clear_saved_auth, load_claims, load_my_claims, load_saved_auth, merge_locked_map,
     open_in_browser, save_auth, session_from_gh_cli, ClaimsClient, ClaimsSession, MyClaimRecord,
@@ -469,6 +470,8 @@ struct App {
     claims_session: Option<ClaimsSession>,
     /// Locks we acquired (renew / release), persisted with the session.
     my_claims: Vec<MyClaimRecord>,
+    /// Local `config/match_attempts.jsonl` try-tree (from project `local_repo`).
+    attempt_log: AttemptLog,
     /// Claims page: paste API key / session token after `i` fails auto sign-in.
     claims_paste_open: bool,
     claims_paste_buf: String,
@@ -569,6 +572,7 @@ impl App {
             pending_edit: None,
             claims_session,
             my_claims: load_my_claims(),
+            attempt_log: AttemptLog::default(),
             claims_paste_open: false,
             claims_paste_buf: String::new(),
             show_help: false,
@@ -1204,6 +1208,7 @@ Press ? or esc to close help."#
         if raw.is_empty() {
             updated.local_repo = None;
             self.project_store.upsert(updated)?;
+            self.reload_attempt_log();
             self.status = format!("Project '{id}' local_repo cleared");
             return Ok(());
         }
@@ -1214,7 +1219,13 @@ Press ? or esc to close help."#
         let display = expanded.display().to_string();
         updated.local_repo = Some(display.clone());
         self.project_store.upsert(updated)?;
-        self.status = format!("Project '{id}' local_repo → {display}");
+        self.reload_attempt_log();
+        let n = self.attempt_log.function_count();
+        self.status = if n > 0 {
+            format!("Project '{id}' local_repo → {display} · attempt log {n} funcs")
+        } else {
+            format!("Project '{id}' local_repo → {display}")
+        };
         Ok(())
     }
 
@@ -1424,11 +1435,20 @@ Press ? or esc to close help."#
         self.queue_detail_prewarm();
         self.ensure_selected_detail();
         self.kick_detail_prewarm();
+        self.reload_attempt_log();
         self.rebuild_prompt().await;
         self.invalidate_detail_lines();
         if let Some(db) = &self.db {
+            let tries = if self.attempt_log.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " · {} funcs with attempt log",
+                    self.attempt_log.function_count()
+                )
+            };
             self.status = format!(
-                "Loaded {} · {}/{} fn ({:.2}%) · {}/{} B ({:.2}%) · warming details…",
+                "Loaded {} · {}/{} fn ({:.2}%) · {}/{} B ({:.2}%){tries} · warming details…",
                 db.project_name(),
                 db.stats.matched_functions,
                 db.stats.total_functions,
@@ -1946,6 +1966,8 @@ or Discord: DM bot `key` · enter when ready"
             Ok((claims, live)) => {
                 self.claims_count = claims.len();
                 self.locked_by = merge_locked_map(&db.functions, &claims);
+                // Drop batch entries that are now locked by someone else.
+                self.prune_foreign_locks_from_batches();
                 self.claims_status = if live {
                     format!(
                         "live · {} ranges · {} locked functions",
@@ -2177,7 +2199,52 @@ or Discord: DM bot `key` · enter when ready"
         let n_batches = self.batches.len();
         let active_len = self.active_batch_ids().len();
         let locked = self.locked_by.get(id).map(|s| s.as_str()).unwrap_or("");
-        format!("{id}|d={has_det}|b={bi}:{pos}/{n_batches}a{active_len}|L={locked}")
+        let tries = self.attempt_log.attempts_for(id).len();
+        format!("{id}|d={has_det}|b={bi}:{pos}/{n_batches}a{active_len}|L={locked}|t={tries}")
+    }
+
+    fn my_claims_handle(&self) -> Option<&str> {
+        self.claims_session
+            .as_ref()
+            .map(|s| s.handle.as_str())
+            .filter(|h| !h.is_empty())
+    }
+
+    /// True when this function is claims-locked by someone other than the session handle.
+    fn locked_by_other(&self, function_id: &str) -> Option<&str> {
+        let handle = self.locked_by.get(function_id)?;
+        if lock_is_mine(handle, self.my_claims_handle()) {
+            None
+        } else {
+            Some(handle.as_str())
+        }
+    }
+
+    fn reload_attempt_log(&mut self) {
+        let repo = self.resolve_local_repo();
+        self.attempt_log = AttemptLog::load_from_local_repo(repo.as_deref());
+        self.invalidate_detail_lines();
+    }
+
+    /// Remove batch membership for functions claims-locked by others.
+    fn prune_foreign_locks_from_batches(&mut self) {
+        let my = self.my_claims_handle().map(str::to_string);
+        let locked = self.locked_by.clone();
+        let mut removed = 0usize;
+        for slot in &mut self.batches {
+            let before = slot.len();
+            slot.retain(|id| {
+                locked
+                    .get(id)
+                    .map(|h| lock_is_mine(h, my.as_deref()))
+                    .unwrap_or(true)
+            });
+            removed += before.saturating_sub(slot.len());
+        }
+        if removed > 0 {
+            self.normalize_batches();
+            self.invalidate_detail_lines();
+        }
     }
 
     /// Cached until selection / detail / batch membership changes.
@@ -2225,9 +2292,25 @@ or Discord: DM bot `key` · enter when ready"
         if let Some(a) = &fn_.author {
             lines.push(format!("author: {a}"));
         }
-        // Experimental: show how this function was matched (model/harness or human).
+        // How this function was matched (model/harness or human).
         for line in crate::conventions::Tracking::provenance_detail_lines(self.convention, fn_) {
             lines.push(line);
+        }
+        // Local attempt tree from config/match_attempts.jsonl (if local_repo set).
+        let tree = self.attempt_log.format_tree_lines(&fn_.id, 24);
+        if tree.is_empty() {
+            if self.attempt_log.path.is_some() {
+                lines.push("attempt tree: (no tries logged for this functionId)".into());
+            } else if self.resolve_local_repo().is_some() {
+                lines.push("attempt tree: no config/match_attempts.jsonl under local_repo".into());
+            } else {
+                lines.push(
+                    "attempt tree: set project local_repo to load match_attempts.jsonl".into(),
+                );
+            }
+        } else {
+            lines.push(String::new());
+            lines.extend(tree);
         }
         if let Some(det) = &self.detail {
             if let Some(c) = &det.callees {
@@ -2277,6 +2360,8 @@ or Discord: DM bot `key` · enter when ready"
                 " BATCHED [{bi}:{pos}]  ·  batch {bi}/{}  ·  {pos}/{slot_len}  ·  b remove  ·  S-b clear-all ",
                 self.batches.len()
             )
+        } else if let Some(who) = self.locked_by_other(&fn_.id) {
+            format!(" LOCKED by {who}  ·  cannot batch others' claims  ·  pick free work ")
         } else if self.total_batched() == 0 {
             format!(
                 " not in batch  ·  b to add ({})  ·  Prompt uses active batch only ",
@@ -2640,6 +2725,14 @@ Add functions with b on Overview or Priorities \
             );
             self.invalidate_detail_lines();
             self.rebuild_prompt().await;
+            return;
+        }
+
+        // Cannot batch functions claims-locked by someone else.
+        if let Some(who) = self.locked_by_other(&id) {
+            self.status = format!(
+                "Cannot batch {name} · locked by {who} (only locks you hold are batchable)"
+            );
             return;
         }
 
