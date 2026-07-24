@@ -1,5 +1,6 @@
 //! Chaos Viewer CLI library: schema, load/discover, priorities, prompts, claims.
 
+pub mod attempts;
 pub mod claims;
 pub mod clipboard;
 pub mod conventions;

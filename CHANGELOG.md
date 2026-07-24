@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Detail pane: attempt try-tree** — when `local_repo` has
+  `config/match_attempts.jsonl`, Overview detail shows the attempt tree for the
+  selected function (status, div, model/harness, notes).
+- **Cannot batch others' claims** — `b` refuses functions claims-locked by
+  someone else; foreign locks are pruned from the mass batcher on claims refresh.
+  Your own locks (handle match / `you/agent`) remain batchable.
+
 - **Clear all batches** — **`Shift+b`** (and **`Ctrl+b`**) wipe **every**
   mass-batcher slot so all badges disappear. **`Shift+Delete`** clears only the
   active slot. (Ctrl+b alone was unreliable under tmux / some terminals.)
