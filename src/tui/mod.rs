@@ -3979,6 +3979,7 @@ chaos projects local-repo <id> /path/to/decomp \
             }
             Screen::Priorities => {
                 self.rebuild_priorities();
+                self.ensure_selected_detail();
                 self.status = format!("Priorities · {}", self.priority_mode.label());
             }
             Screen::Claims => {
