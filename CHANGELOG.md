@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Priorities detail pane missing** — Priorities only showed the ranked list;
+  the same Overview detail strip (disasm, drafts, attempt tree, batch footer)
+  now sits under the list. j/k loads module details; pgup/pgdn / [ ] scroll.
+
 ### Added
 
 - **Detail pane: attempt try-tree** — when `local_repo` has
