@@ -827,6 +827,10 @@ impl App {
                     key: "S-b",
                     action: "clear-all",
                 },
+                KeyHint {
+                    key: "pgup",
+                    action: "detail",
+                },
             ],
             Screen::Prompt => vec![
                 KeyHint {
@@ -950,10 +954,10 @@ OVERVIEW
 
 PRIORITIES
   n           cycle Nearly / Scaffolded / Biggest / Smallest
-  j / k       move in ranked list
+  j / k       move in ranked list (detail pane updates below, same as Overview)
   enter       jump to Overview with that function selected
-  , / .       switch mass-batcher slot
-  + / =       new empty batch
+  pgup/pgdn   scroll detail pane · [ / ] one line
+  b           batch · ,/.+ slots · S-b clear-all
 
 PROMPT
   j / k       scroll prompt text
@@ -3635,6 +3639,7 @@ chaos projects local-repo <id> /path/to/decomp \
             KeyCode::Char('2') => {
                 self.screen = Screen::Priorities;
                 self.rebuild_priorities();
+                self.ensure_selected_detail();
                 self.status = format!("Priorities · {}", self.priority_mode.label());
             }
             KeyCode::Char('3') => {
@@ -3738,6 +3743,7 @@ chaos projects local-repo <id> /path/to/decomp \
                     PriorityMode::Smallest => PriorityMode::Nearly,
                 };
                 self.rebuild_priorities();
+                self.ensure_selected_detail();
                 self.status = format!(
                     "Priority mode: {} ({} rows)",
                     self.priority_mode.label(),
@@ -3925,16 +3931,24 @@ chaos projects local-repo <id> /path/to/decomp \
             KeyCode::PageDown if self.screen == Screen::Prompt => {
                 self.prompt_scroll = self.prompt_scroll.saturating_add(5);
             }
-            KeyCode::PageUp if self.screen == Screen::Overview => {
+            KeyCode::PageUp
+                if self.screen == Screen::Overview || self.screen == Screen::Priorities =>
+            {
                 self.scroll_detail(-8);
             }
-            KeyCode::PageDown if self.screen == Screen::Overview => {
+            KeyCode::PageDown
+                if self.screen == Screen::Overview || self.screen == Screen::Priorities =>
+            {
                 self.scroll_detail(8);
             }
-            KeyCode::Char('[') if self.screen == Screen::Overview => {
+            KeyCode::Char('[')
+                if self.screen == Screen::Overview || self.screen == Screen::Priorities =>
+            {
                 self.scroll_detail(-1);
             }
-            KeyCode::Char(']') if self.screen == Screen::Overview => {
+            KeyCode::Char(']')
+                if self.screen == Screen::Overview || self.screen == Screen::Priorities =>
+            {
                 self.scroll_detail(1);
             }
             // Arrow keys always move even when screen guards above don't match
@@ -4112,6 +4126,7 @@ chaos projects local-repo <id> /path/to/decomp \
                 let i = ((i % n) + n) % n;
                 self.priority_sel = i as usize;
                 self.sync_selection_from_priority();
+                self.ensure_selected_detail();
             }
             Screen::Prompt => {
                 if delta < 0 {
@@ -4804,13 +4819,20 @@ chaos projects local-repo <id> /path/to/decomp \
 
     fn draw_priorities(&mut self, f: &mut Frame, area: Rect) {
         let Some(db) = &self.db else { return };
+
+        // Top: ranked list. Bottom: same detail pane as Overview (try-tree, drafts, …).
+        let rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+            .split(area);
+
         let title = format!(
-            " {}  ·  {} rows  ·  batch {}  ·  n cycle · enter · b · ,/. ",
+            " {}  ·  {} rows  ·  batch {}  ·  n cycle · enter · b · ,/. · pgup detail ",
             self.priority_mode.label(),
             self.priority_list.len(),
             self.batch_summary()
         );
-        let height = area.height.saturating_sub(2) as usize;
+        let height = rows[0].height.saturating_sub(2) as usize;
         Self::clamp_scroll(
             self.priority_sel,
             &mut self.priority_offset,
@@ -4859,7 +4881,8 @@ chaos projects local-repo <id> /path/to/decomp \
                 Line::from(spans)
             })
             .collect();
-        Self::draw_line_list(f, area, title, &self.theme, &lines, 0);
+        Self::draw_line_list(f, rows[0], title, &self.theme, &lines, 0);
+        self.draw_detail_pane(f, rows[1]);
     }
 
     /// Detail panel used under Overview (modules + functions).
