@@ -619,7 +619,9 @@ BEFORE YOU FINISH
     If an OPEN (unmerged) PR already exists from this author/name/fork, do NOT
     open another — update that PR (push to its branch, add the match, resolve
     conflicts with the default branch). New PR only when none is open yet.
-12. Claims + cleanup (same as default footer — still required here):
+12. Before / while working: pull the latest changes, review, and work from there.
+    Assume all local files are stale until you have pulled and reviewed.
+13. Claims + cleanup (same as default footer — still required here):
     - You must have claimed via CLAIMS.md and/or the live API before work.
     - On byte-identical MATCH: do NOT unclaim/release that function — set
       CLAIMS.md status to **done** (keep credit). Only release/unclaim work you
@@ -951,6 +953,11 @@ Push updates onto that existing PR branch, add the new function(s) there, and \
 resolve any merge conflicts with the default branch. Only open a new PR when you \
 have no open PR yet for this work."
     ));
+    lines.push(
+        "Pull the latest changes, review, and work from there. Assume all local files \
+are stale until you have pulled and reviewed."
+            .into(),
+    );
     if opts.include_near_miss_draft {
         if let Some(note) = &project.near_miss_note {
             lines.push(String::new());
@@ -988,6 +995,10 @@ pub(crate) fn claims_and_cleanup_block(
         "Ignoring claims wastes parallel effort. Treat this as a hard gate.".into(),
         String::new(),
         "BEFORE matching / editing:".into(),
+        "  0. Pull the latest changes, review, and work from there. Assume all local \
+files are stale (working tree, branches, cached copies) until you have pulled and \
+reviewed the default branch / remote tip."
+            .into(),
         "  1. Open and read CLAIMS.md (repo root). Note active rows.".into(),
         format!(
             "  2. For {each}: if someone else already has an active claim on that \
@@ -1443,6 +1454,8 @@ mod tests {
         assert!(text.contains("Matched means byte-identical"));
         assert!(text.contains("PR reuse"));
         assert!(text.contains("do NOT open another PR"));
+        assert!(text.contains("Pull the latest changes, review, and work from there"));
+        assert!(text.contains("Assume all local files are stale"));
         // Provenance / attempt tree (now stock default)
         assert!(text.contains("MATCH_RESULT"));
         assert!(text.contains("matchProvenance"));

@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Stock prompt: treat local files as stale** — agents must pull the latest
+  changes, review, and work from that tree; assume all local files are stale
+  until pulled and reviewed (claims “before matching” step 0, footer, and
+  finish checklist).
+
 - **Stock prompt: reuse open PRs** — if an unmerged PR already exists from the
   same author/name, agents must update that PR (resolve conflicts) instead of
   opening another.
