@@ -218,6 +218,10 @@ pub fn build_builtin_prompt(
     functions: &[(ChaosFunction, Option<FunctionDetail>)],
     opts: &PromptOptions,
 ) -> String {
+    // Prefer local tools/chaosviewer.config.json over a stale atlas project block
+    // (compiler pin, verify --version, setup, claims, …).
+    let project = ProjectConfig::resolve_for_prompt(project, opts.local_repo.as_deref());
+    let project = &project;
     let n = if functions.is_empty() {
         1
     } else {
@@ -1475,5 +1479,52 @@ mod tests {
         assert!(text.contains(
             "Matched means byte-identical - iterate until the verify command reports a MATCH for each function, one at a time (verify before moving on)."
         ));
+    }
+
+    #[test]
+    fn local_chaosviewer_config_overrides_stale_atlas_compiler() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = dir.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        // Stale atlas still on an old pin; local decomp config is current.
+        let mut project = sample_project();
+        project.compiler = Some("mwccarm 1.2/sp2p3. Flags (C): -O4,p".into());
+        project.verify_command = Some(
+            "python tools/match.py --c yourfile.c --func {name} --addr 0x{addrHex} \
+--size 0x{sizeHex} --module {module} --version 1.2/sp2p3"
+                .into(),
+        );
+        std::fs::write(
+            tools.join("chaosviewer.config.json"),
+            r#"{
+  "name": "demo",
+  "github": "https://github.com/you/demo",
+  "compiler": "mwccarm 2004/b56. Flags (C): -O4,p -enum int -lang c99 -char signed -interworking -proc arm946e -gccext,on -msgstyle gcc",
+  "verifyCommand": "python tools/match.py --c yourfile.c --func {name} --addr 0x{addrHex} --size 0x{sizeHex} --module {module} --version 2004/b56"
+}
+"#,
+        )
+        .unwrap();
+        let opts = PromptOptions {
+            local_repo: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_prompt(&project, &[(sample_fn(), None)], &opts);
+        assert!(
+            text.contains("COMPILER: mwccarm 2004/b56"),
+            "local config must win over atlas compiler"
+        );
+        assert!(
+            !text.contains("COMPILER: mwccarm 1.2/sp2p3"),
+            "stale atlas pin must not appear"
+        );
+        assert!(
+            text.contains("--version 2004/b56"),
+            "verify command must use local pin"
+        );
+        assert!(
+            !text.contains("--version 1.2/sp2p3"),
+            "stale verify version must not appear"
+        );
     }
 }

@@ -51,6 +51,76 @@ pub struct ProjectConfig {
     pub discord: Option<String>,
 }
 
+impl ProjectConfig {
+    /// Paths under a decomp checkout that may hold Chaos Viewer project branding
+    /// (compiler line, verify command, claims, etc.).
+    pub const LOCAL_CONFIG_REL_PATHS: &'static [&'static str] =
+        &["tools/chaosviewer.config.json", "chaosviewer.config.json"];
+
+    /// Load `tools/chaosviewer.config.json` (or root) from a local decomp tree.
+    pub fn load_from_local_repo(local_repo: &std::path::Path) -> Option<Self> {
+        for rel in Self::LOCAL_CONFIG_REL_PATHS {
+            let path = local_repo.join(rel);
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            match serde_json::from_str::<Self>(&text) {
+                Ok(cfg) => return Some(cfg),
+                Err(_) => continue,
+            }
+        }
+        None
+    }
+
+    /// Overlay non-empty fields from `other` onto `self` (other wins when set).
+    ///
+    /// Used so a checkout's `tools/chaosviewer.config.json` can correct a stale
+    /// atlas `project` block (e.g. pinned compiler / verify `--version`).
+    pub fn overlay_nonempty(&mut self, other: &Self) {
+        if !other.name.is_empty() {
+            self.name = other.name.clone();
+        }
+        if !other.github.is_empty() {
+            self.github = other.github.clone();
+        }
+        fn take_opt(dst: &mut Option<String>, src: &Option<String>) {
+            if let Some(v) = src {
+                if !v.trim().is_empty() {
+                    *dst = Some(v.clone());
+                }
+            }
+        }
+        take_opt(&mut self.title, &other.title);
+        take_opt(&mut self.tagline, &other.tagline);
+        take_opt(&mut self.compiler, &other.compiler);
+        take_opt(&mut self.cpp_note, &other.cpp_note);
+        take_opt(&mut self.setup, &other.setup);
+        take_opt(&mut self.verify_command, &other.verify_command);
+        take_opt(&mut self.read_first, &other.read_first);
+        take_opt(&mut self.rules, &other.rules);
+        take_opt(&mut self.near_miss_note, &other.near_miss_note);
+        take_opt(&mut self.data_url, &other.data_url);
+        take_opt(&mut self.claims_api, &other.claims_api);
+        take_opt(&mut self.claims_auth_url, &other.claims_auth_url);
+        take_opt(&mut self.discord, &other.discord);
+    }
+
+    /// Atlas project metadata with local `chaosviewer.config.json` preferred when present.
+    ///
+    /// Prompt COMPILER / VERIFY lines come from this — not from hard-coded strings in
+    /// the CLI. When the published atlas is stale, a current local config fixes the
+    /// agent prompt without waiting for chaos-db regeneration.
+    pub fn resolve_for_prompt(atlas: &Self, local_repo: Option<&std::path::Path>) -> Self {
+        let mut out = atlas.clone();
+        if let Some(repo) = local_repo {
+            if let Some(local) = Self::load_from_local_repo(repo) {
+                out.overlay_nonempty(&local);
+            }
+        }
+        out
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChaosFunction {
