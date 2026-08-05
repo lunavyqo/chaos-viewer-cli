@@ -46,6 +46,16 @@ chaos projects list   # shows local_repo per profile
 Fallback if a profile has no `local_repo`: `grok_default_repo` in
 `~/.config/chaos/config.toml`, then a heuristic from a local atlas path only.
 
+### Local config overlays atlas project metadata
+
+When `local_repo` is set and the checkout has
+`tools/chaosviewer.config.json` (or `chaosviewer.config.json` at the repo
+root), **non-empty fields from that file win** over the atlas `project` block
+when building prompts (compiler line, verify command, setup, rules, claims
+URLs, …). Keep that file in sync with the decomp’s real matching pin (e.g.
+sm64ds docs / `match.py` default `2004/b56`) so agents are not steered by a
+stale chaos-db `COMPILER:` / `--version` string.
+
 ## Conventions
 
 Per-project switch for how this CLI tracks / interprets atlas data:

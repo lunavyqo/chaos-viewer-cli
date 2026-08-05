@@ -726,6 +726,8 @@ fn render_user_template(
     functions: &[(ChaosFunction, Option<FunctionDetail>)],
     opts: &PromptOptions,
 ) -> String {
+    let project = ProjectConfig::resolve_for_prompt(project, opts.local_repo.as_deref());
+    let project = &project;
     let n = if functions.is_empty() {
         1
     } else {

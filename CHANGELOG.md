@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Prompt compiler / verify from local decomp config** — when `local_repo` is
+  set, non-empty fields from `tools/chaosviewer.config.json` (or repo-root
+  `chaosviewer.config.json`) overlay the atlas `project` block before prompts
+  are built. Stale atlas pins (e.g. sm64ds still advertising `1.2/sp2p3` while
+  docs/`match.py` use `2004/b56`) no longer win over a current checkout config.
+
 - **Stock prompt: treat local files as stale** — agents must pull the latest
   changes, review, and work from that tree; assume all local files are stale
   until pulled and reviewed (claims “before matching” step 0, footer, and

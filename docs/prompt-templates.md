@@ -74,6 +74,11 @@ provenance_harness = "grok-build"
 
 `chaos prompt` also reads these values when rendering stock templates.
 
+**Compiler / verify are not hard-coded in the CLI.** They come from the atlas
+`project` block, with `local_repo`’s `tools/chaosviewer.config.json` overlaying
+non-empty fields when present. Update that JSON (or regenerate the atlas) when
+the decomp changes its matching pin.
+
 **Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally Ghidra off
 (`h`), so the prompt is disasm + verify only.
 
