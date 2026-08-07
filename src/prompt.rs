@@ -44,6 +44,12 @@ pub struct PromptOptions {
     pub provenance_reasoning: Option<String>,
     /// Prefill `matchProvenance.harness` (slug, e.g. `grok-build`).
     pub provenance_harness: Option<String>,
+    /// Free text appended at the end of the rendered prompt (after footer).
+    ///
+    /// Use for one-off operator instructions without creating a new template.
+    /// Set via `chaos prompt --append`, config `prompt_quick_addition`, or
+    /// env `CHAOS_PROMPT_APPEND`.
+    pub quick_addition: Option<String>,
 }
 
 impl Default for PromptOptions {
@@ -57,8 +63,34 @@ impl Default for PromptOptions {
             provenance_model: None,
             provenance_reasoning: None,
             provenance_harness: None,
+            quick_addition: None,
         }
     }
+}
+
+/// Append optional quick-addition text after a fully rendered prompt body.
+pub fn append_quick_addition(body: String, opts: &PromptOptions) -> String {
+    let Some(add) = opts
+        .quick_addition
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    else {
+        return body;
+    };
+    let mut out = body;
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push('\n');
+    out.push_str("======================================================================\n");
+    out.push_str("QUICK ADDITION\n");
+    out.push_str("======================================================================\n");
+    out.push_str(add);
+    if !add.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// True if text looks like a Ghidra / decompiler scaffold (not a human near-miss).
@@ -262,7 +294,7 @@ pub fn build_builtin_prompt(
         session_scope,
         batch_size,
     ));
-    parts.join("\n\n")
+    append_quick_addition(parts.join("\n\n"), opts)
 }
 
 /// Alias kept for callers/templates that still name the old experimental stock.
@@ -1479,6 +1511,37 @@ mod tests {
         assert!(text.contains(
             "Matched means byte-identical - iterate until the verify command reports a MATCH for each function, one at a time (verify before moving on)."
         ));
+    }
+
+    #[test]
+    fn quick_addition_appended_at_end_without_new_template() {
+        let project = sample_project();
+        let opts = PromptOptions {
+            quick_addition: Some("  Prefer 2004/b56; skip 1.2 unless sweeping.  ".into()),
+            ..Default::default()
+        };
+        let text = build_prompt(&project, &[(sample_fn(), None)], &opts);
+        assert!(text.contains("QUICK ADDITION"));
+        assert!(text.contains("Prefer 2004/b56; skip 1.2 unless sweeping."));
+        assert!(
+            text.trim_end()
+                .ends_with("Prefer 2004/b56; skip 1.2 unless sweeping."),
+            "quick addition must be the last non-empty content"
+        );
+        // Stock body still present — append only, not a replacement template.
+        assert!(text.contains("Match one demo function"));
+        assert!(text.contains("MATCH_RESULT"));
+    }
+
+    #[test]
+    fn quick_addition_empty_is_noop() {
+        let project = sample_project();
+        let opts = PromptOptions {
+            quick_addition: Some("   \n  ".into()),
+            ..Default::default()
+        };
+        let text = build_prompt(&project, &[(sample_fn(), None)], &opts);
+        assert!(!text.contains("QUICK ADDITION"));
     }
 
     #[test]

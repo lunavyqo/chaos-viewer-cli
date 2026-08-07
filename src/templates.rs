@@ -21,7 +21,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::claims::ClaimsSession;
-use crate::prompt::{build_builtin_prompt, PromptOptions};
+use crate::prompt::{append_quick_addition, build_builtin_prompt, PromptOptions};
 use crate::schema::{ChaosFunction, FunctionDetail, ProjectConfig};
 
 pub const BUILTIN_ID: &str = "chaos-viewer";
@@ -87,6 +87,12 @@ pub struct UserConfig {
     /// Selected harness slug from the fixed preset list.
     #[serde(default = "default_provenance_harness")]
     pub provenance_harness: String,
+    /// Free text appended to every rendered prompt (CLI / TUI).
+    ///
+    /// Same role as `chaos prompt --append` / `$CHAOS_PROMPT_APPEND` — one-off
+    /// operator notes without creating a new template.
+    #[serde(default)]
+    pub prompt_quick_addition: Option<String>,
 }
 
 /// One fixed model option for experimental MATCH_RESULT prefill.
@@ -749,7 +755,7 @@ fn render_user_template(
     if !t.footer.trim().is_empty() {
         parts.push(expand_global(&t.footer, project, n, opts));
     }
-    parts.join("\n\n")
+    append_quick_addition(parts.join("\n\n"), opts)
 }
 
 fn expand_global(

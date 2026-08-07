@@ -2531,6 +2531,20 @@ or Discord: DM bot `key` · enter when ready"
     }
 
     fn prompt_opts(&self) -> PromptOptions {
+        let quick_addition = self
+            .template_store
+            .config
+            .prompt_quick_addition
+            .as_ref()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                std::env::var("CHAOS_PROMPT_APPEND")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            });
         PromptOptions {
             claims_session: self.claims_session.clone(),
             include_near_miss_draft: self.include_near_miss_draft,
@@ -2540,6 +2554,7 @@ or Discord: DM bot `key` · enter when ready"
             provenance_model: Some(self.template_store.provenance_model().to_string()),
             provenance_reasoning: Some(self.template_store.provenance_reasoning().to_string()),
             provenance_harness: Some(self.template_store.provenance_harness().to_string()),
+            quick_addition,
         }
     }
 
