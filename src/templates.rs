@@ -87,12 +87,6 @@ pub struct UserConfig {
     /// Selected harness slug from the fixed preset list.
     #[serde(default = "default_provenance_harness")]
     pub provenance_harness: String,
-    /// Free text appended to every rendered prompt (CLI / TUI).
-    ///
-    /// Same role as `chaos prompt --append` / `$CHAOS_PROMPT_APPEND` — one-off
-    /// operator notes without creating a new template.
-    #[serde(default)]
-    pub prompt_quick_addition: Option<String>,
 }
 
 /// One fixed model option for experimental MATCH_RESULT prefill.

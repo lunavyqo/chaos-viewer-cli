@@ -46,9 +46,8 @@ pub struct PromptOptions {
     pub provenance_harness: Option<String>,
     /// Free text appended at the end of the rendered prompt (after footer).
     ///
-    /// Use for one-off operator instructions without creating a new template.
-    /// Set via `chaos prompt --append`, config `prompt_quick_addition`, or
-    /// env `CHAOS_PROMPT_APPEND`.
+    /// One-off operator notes without a new template. TUI: Prompt **`a`**
+    /// (session RAM only). CLI: `chaos prompt --append` (that process only).
     pub quick_addition: Option<String>,
 }
 

@@ -91,25 +91,21 @@ chaos prompt --id '…' --no-drafts     # ignore stored near-miss C
 # Local tip C (sm64ds-shaped): set CHAOS_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
 chaos prompt --id '…' --no-ghidra     # ignore Ghidra scaffolds
 chaos prompt --id '…' --ghidra-dir PATH
-# One-off notes at the end (no new template):
+# One-off notes at the end (no new template; this process only — not saved):
 chaos prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
 chaos prompt --id '…' -A "…"          # short form; alias --quick-addition
 ```
 
-**Quick addition** appends a `QUICK ADDITION` block after the stock/user prompt.
-Resolution order:
+### Quick addition (no new template, nothing saved)
 
-1. CLI `--append` / `-A` / `--quick-addition` (wins; empty string clears for that run)
-2. `prompt_quick_addition` in `~/.config/chaos/config.toml`
-3. Env `CHAOS_PROMPT_APPEND`
+Appends a `QUICK ADDITION` block after the stock/user prompt.
 
-```toml
-# ~/.config/chaos/config.toml
-prompt_quick_addition = "Always pull main first; treat local files as stale."
-```
+| Where | How |
+|---|---|
+| **TUI (primary)** | Prompt page · press **`a`** · type note · **enter**. Empty + enter clears. **Session RAM only** — never written to config/disk. Gone when you quit. Title shows `add:on` / `add:off`. |
+| **CLI** | `chaos prompt --append "…"` / `-A` / `--quick-addition` for that one command. |
 
-The TUI uses (2)/(3) on every prompt rebuild (`c` / agent launch). Prefer this
-over inventing a full custom template for a short sticky note.
+Prefer this over inventing a full custom template for a short sticky note.
 
 Title shows the template name; `★` means it is the saved default.
 

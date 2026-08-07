@@ -16,10 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Prompt quick addition** — append free text to the end of a rendered prompt
-  without creating a new template: CLI `chaos prompt --append "…"` /
-  `--quick-addition` / `-A`, config `prompt_quick_addition` in
-  `~/.config/chaos/config.toml`, or env `CHAOS_PROMPT_APPEND` (CLI flag wins).
-  TUI picks up config/env on every rebuild.
+  without a new template and **without saving anywhere**. **TUI:** Prompt **`a`**
+  edits a session-only note (enter apply, empty clears; gone on quit). **CLI:**
+  `chaos prompt --append` / `-A` / `--quick-addition` for that process only.
 
 - **Detail pane: attempt try-tree** — when `local_repo` has
   `config/match_attempts.jsonl`, Overview detail shows the attempt tree for the

@@ -85,8 +85,8 @@ enum Commands {
         /// Directory of `0xXXXXXXXX.c` Ghidra dumps (default: `./ghidra_out` or `$CHAOS_GHIDRA_DIR`)
         #[arg(long)]
         ghidra_dir: Option<PathBuf>,
-        /// Append free text at the end of the rendered prompt (no new template).
-        /// Overrides config `prompt_quick_addition` and env `CHAOS_PROMPT_APPEND`.
+        /// Append free text at the end of the rendered prompt (no new template;
+        /// this process only — not saved). TUI equivalent: Prompt key `a`.
         #[arg(long = "append", short = 'A', visible_alias = "quick-addition")]
         append: Option<String>,
     },
@@ -347,7 +347,9 @@ async fn main() -> Result<()> {
             let ghidra_dir = ghidra_dir.or_else(default_ghidra_dir);
             let local_repo = default_local_repo();
             let store = TemplateStore::load();
-            let quick_addition = resolve_quick_addition(append, &store.config);
+            let quick_addition = append
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             let opts = PromptOptions {
                 claims_session: ClaimsSession::from_env(),
                 include_near_miss_draft: !no_drafts,
@@ -821,31 +823,4 @@ fn default_local_repo() -> Option<std::path::PathBuf> {
         return Some(cwd);
     }
     None
-}
-
-/// CLI `--append` wins, then config `prompt_quick_addition`, then `CHAOS_PROMPT_APPEND`.
-fn resolve_quick_addition(
-    cli_append: Option<String>,
-    cfg: &chaos_viewer_cli::templates::UserConfig,
-) -> Option<String> {
-    if let Some(s) = cli_append {
-        let t = s.trim();
-        if !t.is_empty() {
-            return Some(t.to_string());
-        }
-        // Explicit empty `--append ""` clears config/env for this run.
-        return None;
-    }
-    if let Some(s) = cfg
-        .prompt_quick_addition
-        .as_ref()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-    {
-        return Some(s.to_string());
-    }
-    std::env::var("CHAOS_PROMPT_APPEND")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
 }

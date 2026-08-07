@@ -462,6 +462,11 @@ struct App {
     include_near_miss_draft: bool,
     /// Attach Ghidra decompiler C to prompts when available (local ghidra_out / detail).
     include_ghidra_draft: bool,
+    /// Session-only text appended to prompts (Prompt **`a`**). Never written to disk.
+    prompt_quick_addition: String,
+    /// Editing the session quick-addition line on the Prompt page.
+    editing_prompt_addition: bool,
+    prompt_addition_input: String,
     /// When true, `template_name_input` is editing a new template id.
     naming_template: bool,
     template_name_input: String,
@@ -567,6 +572,9 @@ impl App {
             prompt_template_id: String::new(),
             include_near_miss_draft: true,
             include_ghidra_draft: true,
+            prompt_quick_addition: String::new(),
+            editing_prompt_addition: false,
+            prompt_addition_input: String::new(),
             naming_template: false,
             template_name_input: String::new(),
             pending_edit: None,
@@ -838,6 +846,10 @@ impl App {
                     action: "scroll",
                 },
                 KeyHint {
+                    key: "a",
+                    action: "add note",
+                },
+                KeyHint {
                     key: "t",
                     action: "template",
                 },
@@ -974,6 +986,8 @@ PROMPT
               into MATCH_RESULT so you do not retype them each try
   d           toggle stored near-miss / NONMATCHING drafts in prompt (off = disasm only)
   h           toggle Ghidra C draft in prompt (from local_repo/ghidra_out or details)
+  a           quick addition — type free text appended to the end of the prompt
+              session RAM only (never saved to config/disk); empty + enter clears
   , / .       previous / next batch (Prompt rebuilds for the active slot)
   + / =       new empty batch after active
   c           copy active-batch prompt
@@ -2531,20 +2545,15 @@ or Discord: DM bot `key` · enter when ready"
     }
 
     fn prompt_opts(&self) -> PromptOptions {
-        let quick_addition = self
-            .template_store
-            .config
-            .prompt_quick_addition
-            .as_ref()
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_string())
-            .or_else(|| {
-                std::env::var("CHAOS_PROMPT_APPEND")
-                    .ok()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-            });
+        // Session RAM only — never config / env / disk.
+        let quick_addition = {
+            let t = self.prompt_quick_addition.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        };
         PromptOptions {
             claims_session: self.claims_session.clone(),
             include_near_miss_draft: self.include_near_miss_draft,
@@ -2555,6 +2564,40 @@ or Discord: DM bot `key` · enter when ready"
             provenance_reasoning: Some(self.template_store.provenance_reasoning().to_string()),
             provenance_harness: Some(self.template_store.provenance_harness().to_string()),
             quick_addition,
+        }
+    }
+
+    fn begin_edit_prompt_addition(&mut self) {
+        self.editing_prompt_addition = true;
+        self.prompt_addition_input = self.prompt_quick_addition.clone();
+        self.status = if self.prompt_quick_addition.trim().is_empty() {
+            "Quick addition · type note · enter apply · empty clears · esc cancel  (session only, not saved)"
+                .into()
+        } else {
+            "Quick addition · edit note · enter apply · empty clears · esc cancel  (session only, not saved)"
+                .into()
+        };
+    }
+
+    async fn commit_prompt_addition_edit(&mut self) {
+        let raw = self.prompt_addition_input.trim().to_string();
+        self.editing_prompt_addition = false;
+        self.prompt_addition_input.clear();
+        if raw.is_empty() {
+            self.prompt_quick_addition.clear();
+            self.rebuild_prompt().await;
+            self.status = "Quick addition cleared · session only (nothing was saved)".into();
+        } else {
+            self.prompt_quick_addition = raw;
+            self.rebuild_prompt().await;
+            let preview: String = self.prompt_quick_addition.chars().take(48).collect();
+            let ellip = if self.prompt_quick_addition.chars().count() > 48 {
+                "…"
+            } else {
+                ""
+            };
+            self.status =
+                format!("Quick addition set (session only, not saved) · {preview}{ellip}");
         }
     }
 
@@ -3391,6 +3434,32 @@ chaos projects local-repo <id> /path/to/decomp \
             return;
         }
 
+        // Prompt quick addition (session RAM only — not saved).
+        if self.editing_prompt_addition {
+            match key {
+                KeyCode::Esc => {
+                    self.editing_prompt_addition = false;
+                    self.prompt_addition_input.clear();
+                    self.status = "Quick addition edit cancelled".into();
+                }
+                KeyCode::Enter => {
+                    self.commit_prompt_addition_edit().await;
+                }
+                KeyCode::Backspace | KeyCode::Delete => {
+                    self.prompt_addition_input.pop();
+                }
+                KeyCode::Char(_) if !mods.contains(KeyModifiers::CONTROL) => {
+                    if let Some(c) = typed {
+                        if !c.is_control() {
+                            self.prompt_addition_input.push(c);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+
         // ? always available (Shift+/ on US keyboards)
         if key == KeyCode::Char('?') || matches!(typed, Some('?')) {
             self.show_help = true;
@@ -3818,6 +3887,11 @@ chaos projects local-repo <id> /path/to/decomp \
             }
             KeyCode::Up | KeyCode::Char('k') => self.move_sel(-1).await,
             KeyCode::Down | KeyCode::Char('j') => self.move_sel(1).await,
+            KeyCode::Char('a')
+                if self.screen == Screen::Prompt && !mods.contains(KeyModifiers::SHIFT) =>
+            {
+                self.begin_edit_prompt_addition();
+            }
             KeyCode::Char('d') if self.screen == Screen::Prompt => {
                 self.include_near_miss_draft = !self.include_near_miss_draft;
                 self.rebuild_prompt().await;
@@ -5034,9 +5108,19 @@ chaos projects local-repo <id> /path/to/decomp \
                 " Prompt  ·  new template id: {}_  ·  enter create · esc ",
                 self.template_name_input
             )
-        } else {
+        } else if self.editing_prompt_addition {
             format!(
-                " Prompt  ·  {}  ·  batch {}  ·  {}/{}  {}  ·  drafts:{}  Ghidra:{}  ·  ,/. · + · g all · c ",
+                " Prompt  ·  quick addition (session only, not saved): {}_  ·  enter · empty clears · esc ",
+                self.prompt_addition_input
+            )
+        } else {
+            let add_bit = if self.prompt_quick_addition.trim().is_empty() {
+                "add:off"
+            } else {
+                "add:on"
+            };
+            format!(
+                " Prompt  ·  {}  ·  batch {}  ·  {}/{}  {}  ·  drafts:{}  Ghidra:{}  ·  {add_bit}  ·  a note · ,/. · + · g · c ",
                 self.prompt_template_label(),
                 self.batch_summary(),
                 self.template_store.provenance_model(),
@@ -5483,6 +5567,7 @@ async fn run_loop(
                             let overview_idle = app.screen == Screen::Overview
                                 && !app.searching
                                 && !app.naming_template
+                                && !app.editing_prompt_addition
                                 && !app.show_help
                                 && !app.agent_picker_open
                                 && !app.model_picker_open;
@@ -5491,6 +5576,7 @@ async fn run_loop(
                                 Screen::Overview | Screen::Priorities | Screen::Prompt
                             ) && !app.searching
                                 && !app.naming_template
+                                && !app.editing_prompt_addition
                                 && !app.show_help
                                 && !app.agent_picker_open
                                 && !app.model_picker_open;
