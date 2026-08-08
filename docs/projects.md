@@ -46,6 +46,35 @@ chaos projects list   # shows local_repo per profile
 Fallback if a profile has no `local_repo`: `grok_default_repo` in
 `~/.config/chaos/config.toml`, then a heuristic from a local atlas path only.
 
+### Isolated agent worktrees (parallel mass-batcher)
+
+When you press **`g`** (or launch agents from the mass batcher), chaos does **not**
+point every window at `local_repo` itself. By default it runs:
+
+```text
+git -C <local_repo> worktree add --detach $TMPDIR/chaos-agent-<batch>-<pid>-<ms>
+```
+
+and puts that path in the prompt as **LOCAL DECOMP REPOSITORY**. Each agent
+window gets its own directory so concurrent sessions cannot `git checkout`
+each other off a branch. `extracted/` and `build/` are symlinked from the
+primary clone when present.
+
+| Control | Effect |
+|---|---|
+| `agent_isolate_worktrees = true` in `config.toml` (default) | isolate on |
+| `agent_isolate_worktrees = false` | agents share `local_repo` (old behaviour — not recommended for parallel batches) |
+| env `CHAOS_AGENT_ISOLATE_WORKTREES=0` | disable for this process |
+| env `CHAOS_AGENT_ISOLATE_WORKTREES=1` | force on |
+
+Clean up stale worktrees when finished (optional):
+
+```bash
+git -C ~/path/to/decomp worktree list
+git -C ~/path/to/decomp worktree prune
+# or: git worktree remove /tmp/chaos-agent-...
+```
+
 ### Local config overlays atlas project metadata
 
 When `local_repo` is set and the checkout has

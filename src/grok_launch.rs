@@ -3,6 +3,11 @@
 //! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Antigravity** (`agy`).
 //! Chaos stays open. Each agent gets an explicit local repo path + prompt preamble.
 //!
+//! By default each launch creates an **isolated git worktree** under `$TMPDIR/chaos-agent-*`
+//! from the project's `local_repo`, so mass-batcher parallel windows do not share one
+//! checkout or stomp each other's branches. Disable with
+//! `agent_isolate_worktrees = false` in `config.toml` or env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+//!
 //! Large prompts are written under CHAOS_HOME (`last-agent-prompt.md`).
 
 use std::fs;
@@ -251,21 +256,46 @@ path stated at the top of that file. Do not ask me to paste the prompt.",
 }
 
 /// Prepend explicit on-disk repo location so the agent never has to guess.
+///
+/// When `primary` is set, `repo` is an isolated worktree created for this agent
+/// session and `primary` is the configured project checkout (do not checkout there).
 pub fn with_repo_preamble(prompt: &str, repo: Option<&Path>) -> String {
+    with_repo_preamble_ex(prompt, repo, None)
+}
+
+/// Like [`with_repo_preamble`], with an optional primary clone for isolation notes.
+pub fn with_repo_preamble_ex(prompt: &str, repo: Option<&Path>, primary: Option<&Path>) -> String {
     match repo {
         Some(p) => {
             let abs = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+            let isolation = if let Some(pri) = primary {
+                let pri_abs = pri.canonicalize().unwrap_or_else(|_| pri.to_path_buf());
+                format!(
+                    "This path is an **isolated git worktree** for this agent session \
+                     (parallel agents each get their own dir so they do not share a branch).\n\
+                     PRIMARY CLONE (reference only — do NOT `git checkout` or commit here):\n\
+                     {pri}\n\
+                     Create branches, commits, and run match/bank **only** inside the \
+                     LOCAL path above. `extracted/` / `build/` may be symlinks into the primary.\n",
+                    pri = pri_abs.display()
+                )
+            } else {
+                String::new()
+            };
             format!(
                 "LOCAL DECOMP REPOSITORY (on this machine — work only inside this tree):\n\
                  {abs}\n\
                  Use this as the working directory for all tools (match, bank, …) \
                  and relative paths (src/, tools/, config/).\n\
-                 Do not invent another clone path.\n\
+                 {isolation}\
+                 If this path is missing, recreate it with `git worktree add` from the \
+                 primary clone — never switch the primary clone's branch for agent work.\n\
                  \n\
                  ======================================================================\n\
                  \n\
                  {prompt}",
                 abs = abs.display(),
+                isolation = isolation,
                 prompt = prompt
             )
         }
@@ -279,6 +309,128 @@ pub fn with_repo_preamble(prompt: &str, repo: Option<&Path>) -> String {
              {prompt}"
         ),
     }
+}
+
+/// Whether agent launches should create a fresh worktree (default true).
+///
+/// Override: env `CHAOS_AGENT_ISOLATE_WORKTREES=0|false|no|off` disables;
+/// `=1|true|yes|on` forces on. Otherwise reads `agent_isolate_worktrees` from
+/// `~/.config/chaos/config.toml` (default true).
+pub fn agent_isolate_worktrees_enabled() -> bool {
+    if let Ok(raw) = std::env::var("CHAOS_AGENT_ISOLATE_WORKTREES") {
+        let v = raw.trim().to_ascii_lowercase();
+        return !matches!(v.as_str(), "0" | "false" | "no" | "off");
+    }
+    let path = chaos_home().join("config.toml");
+    let cfg = crate::templates::load_user_config(&path);
+    cfg.agent_isolate_worktrees
+}
+
+fn sanitize_worktree_slug(tag: &str) -> String {
+    let s: String = tag
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let s = s.trim_matches('-').to_string();
+    if s.is_empty() {
+        "solo".into()
+    } else {
+        s.chars().take(48).collect()
+    }
+}
+
+fn is_git_work_tree(path: &Path) -> bool {
+    Command::new("git")
+        .args(["-C"])
+        .arg(path)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn symlink_shared_dir(primary: &Path, worktree: &Path, name: &str) {
+    let src = primary.join(name);
+    let dst = worktree.join(name);
+    if !src.exists() || dst.exists() {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(&src, &dst);
+    }
+    #[cfg(windows)]
+    {
+        // Best-effort directory symlink; ignore failures (agent can still use primary assets
+        // if the decomp tools search upward / env paths).
+        let _ = std::os::windows::fs::symlink_dir(&src, &dst);
+    }
+}
+
+/// Create an isolated `git worktree` for one agent session under `$TMPDIR/chaos-agent-*`.
+///
+/// Checks out the primary's current `HEAD` (detached) so parallel agents never share a
+/// working tree. Symlinks `extracted/` and `build/` from the primary when present.
+pub fn prepare_agent_worktree(primary: &Path, tag: Option<&str>) -> Result<PathBuf> {
+    let primary = primary
+        .canonicalize()
+        .with_context(|| format!("primary local_repo not found: {}", primary.display()))?;
+
+    if !is_git_work_tree(&primary) {
+        bail!(
+            "primary local_repo is not a git work tree: {} \
+             (set projects local_repo to the decomp clone)",
+            primary.display()
+        );
+    }
+
+    let slug = sanitize_worktree_slug(tag.unwrap_or("solo"));
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let unique = format!("{slug}-{}-{millis}", std::process::id());
+    let wt = std::env::temp_dir().join(format!("chaos-agent-{unique}"));
+    if wt.exists() {
+        bail!("worktree path already exists: {}", wt.display());
+    }
+
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(&primary)
+        .args(["worktree", "add", "--detach"])
+        .arg(&wt)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .status()
+        .with_context(|| {
+            format!(
+                "git worktree add failed (is git on PATH?). primary={}",
+                primary.display()
+            )
+        })?;
+    if !status.success() {
+        bail!(
+            "git worktree add --detach {} from {} failed (status {status})",
+            wt.display(),
+            primary.display()
+        );
+    }
+
+    // Heavy ROM dumps / build caches stay in the primary; agents only need the path.
+    for name in ["extracted", "build"] {
+        symlink_shared_dir(&primary, &wt, name);
+    }
+
+    Ok(wt)
 }
 
 /// Resolve local decomp directory for Grok.
@@ -815,13 +967,32 @@ pub fn launch_agent_tagged(
         bail!("prompt is empty");
     }
     let bin = find_agent_bin(agent, bin_override)?;
-    let body = with_repo_preamble(prompt, repo_cwd.as_deref());
+
+    // Isolate parallel agents: each launch gets its own worktree under $TMPDIR.
+    let primary = repo_cwd.clone();
+    let (effective_cwd, preamble_primary) = if agent_isolate_worktrees_enabled() {
+        if let Some(ref primary_path) = primary {
+            let wt = prepare_agent_worktree(primary_path, handoff_tag).with_context(|| {
+                format!(
+                    "create isolated agent worktree from primary {}",
+                    primary_path.display()
+                )
+            })?;
+            (Some(wt), Some(primary_path.as_path()))
+        } else {
+            (None, None)
+        }
+    } else {
+        (primary.clone(), None)
+    };
+
+    let body = with_repo_preamble_ex(prompt, effective_cwd.as_deref(), preamble_primary);
     let prompt_path = write_prompt_file_tagged(&body, handoff_tag)?;
     let shell_cmd = agent_shell_command(
         agent,
         &bin,
         &prompt_path,
-        repo_cwd.as_deref(),
+        effective_cwd.as_deref(),
         extra_args,
         grok_mode,
     );
@@ -830,7 +1001,7 @@ pub fn launch_agent_tagged(
         agent,
         grok_mode,
         prompt_path,
-        repo_cwd,
+        repo_cwd: effective_cwd,
         terminal: host_label,
         bin,
     })
@@ -1016,6 +1187,109 @@ mod tests {
             assert_eq!(mode & 0o111, 0o111, "script should be executable");
         }
         std::env::remove_var("CHAOS_HOME");
+    }
+
+    #[test]
+    fn preamble_mentions_isolated_worktree_when_primary_set() {
+        let t = with_repo_preamble_ex(
+            "BODY",
+            Some(Path::new("/tmp/chaos-agent-batch3")),
+            Some(Path::new("/tmp/primary-decomp")),
+        );
+        assert!(t.contains("LOCAL DECOMP REPOSITORY"));
+        assert!(t.contains("isolated git worktree") || t.contains("isolated"));
+        assert!(t.contains("PRIMARY CLONE"));
+        assert!(t.contains("primary-decomp") || t.contains("/tmp/primary"));
+        assert!(t.contains("BODY"));
+        assert!(!t.contains("Do not invent another clone path"));
+    }
+
+    #[test]
+    fn sanitize_slug_strips_noise() {
+        assert_eq!(sanitize_worktree_slug("batch3"), "batch3");
+        assert_eq!(sanitize_worktree_slug("batch 3!"), "batch-3");
+        assert_eq!(sanitize_worktree_slug("///"), "solo");
+    }
+
+    #[test]
+    fn isolate_env_override() {
+        let _g = CHAOS_HOME_LOCK.lock().unwrap();
+        std::env::set_var("CHAOS_AGENT_ISOLATE_WORKTREES", "0");
+        assert!(!agent_isolate_worktrees_enabled());
+        std::env::set_var("CHAOS_AGENT_ISOLATE_WORKTREES", "true");
+        assert!(agent_isolate_worktrees_enabled());
+        std::env::remove_var("CHAOS_AGENT_ISOLATE_WORKTREES");
+    }
+
+    #[test]
+    fn prepare_worktree_from_temp_git_repo() {
+        let _g = CHAOS_HOME_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("primary");
+        fs::create_dir_all(&repo).unwrap();
+        assert!(Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["init"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+        // identity for commit
+        let _ = Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["config", "user.email", "test@example.com"])
+            .status();
+        let _ = Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["config", "user.name", "test"])
+            .status();
+        fs::write(repo.join("README"), "hi").unwrap();
+        fs::create_dir_all(repo.join("extracted")).unwrap();
+        fs::write(repo.join("extracted").join("x.bin"), b"rom").unwrap();
+        assert!(Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["add", "."])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["commit", "-m", "init"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+
+        let wt = prepare_agent_worktree(&repo, Some("batch9")).unwrap();
+        assert!(wt.is_dir());
+        assert!(wt
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .contains("chaos-agent-batch9"));
+        assert!(wt.join("README").is_file());
+        // extracted symlinked (unix) or present
+        assert!(
+            wt.join("extracted").exists(),
+            "extracted should be linked from primary"
+        );
+
+        // cleanup worktree registration
+        let _ = Command::new("git")
+            .args(["-C"])
+            .arg(&repo)
+            .args(["worktree", "remove", "--force"])
+            .arg(&wt)
+            .status();
     }
 
     #[test]
