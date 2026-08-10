@@ -8,8 +8,6 @@
 //! This is **not** matching from scratch — the function is already matched;
 //! we rewrite description (real methods / namespaces) without changing bytes.
 
-use std::path::Path;
-
 use crate::langmode::{read_src, symbol_from_src_path};
 use crate::prompt::PromptOptions;
 use crate::schema::{ChaosFunction, FunctionDetail, ProjectConfig};
