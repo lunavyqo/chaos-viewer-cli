@@ -40,7 +40,8 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   worst/best by unmatched left, most functions, most bytes)
 - **Tools page (`5`)**: card catalog of typical decomp instruments (what each
   does / changes); ★ when found under project `local_repo`
-- Priority lists: nearly done, best scaffolded, biggest / smallest unmatched
+- Priority lists: nearly done, best scaffolded, biggest / smallest unmatched,
+  **C++ Phase 1** (layout-free SDK namespaces via `langmode_audit.py`)
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,
@@ -48,7 +49,8 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `chaos-viewer` = match + provenance /
-  attempt tree; `chaos-experimental` is an alias; user TOML under
+  attempt tree; `chaos-experimental` is an alias; **`chaos-cpp-migrate`** =
+  readable C++ remake per the decomp runbook; user TOML under
   `~/.config/chaos/templates`)
 - Optional **pluggable claims** coordination: any HTTP coordinator via
   `project.claimsApi` (sm64ds uses tangos.dev) + `CLAIMS.md` merge; TUI can
@@ -91,7 +93,8 @@ chaos templates list
 chaos templates default short
 ```
 
-Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md). In the
+Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md).
+C++ migrate / Phase 1: [`docs/cpp-migrate.md`](docs/cpp-migrate.md). In the
 TUI Prompt page: **`t`** cycles, **`n`** new template, **`e`** edit current
 user template (`$EDITOR`/`nano`), **`Shift+t`** sets the default. For
 match provenance, **`m`** opens the model picker; **`y`** / **`w`**

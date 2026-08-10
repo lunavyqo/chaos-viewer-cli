@@ -21,6 +21,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::claims::ClaimsSession;
+use crate::cpp_migrate::{build_cpp_migrate_prompt, CPP_MIGRATE_ID, CPP_MIGRATE_NAME};
 use crate::prompt::{append_quick_addition, build_builtin_prompt, PromptOptions};
 use crate::schema::{ChaosFunction, FunctionDetail, ProjectConfig};
 
@@ -31,7 +32,7 @@ pub const BUILTIN_EXPERIMENTAL_ID: &str = "chaos-experimental";
 pub const BUILTIN_EXPERIMENTAL_NAME: &str = "Chaos Viewer (alias · was experimental)";
 
 pub fn is_builtin_template_id(id: &str) -> bool {
-    id == BUILTIN_ID || id == BUILTIN_EXPERIMENTAL_ID
+    id == BUILTIN_ID || id == BUILTIN_EXPERIMENTAL_ID || id == CPP_MIGRATE_ID
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -321,6 +322,15 @@ impl TemplateStore {
                 kind: TemplateKind::Builtin,
                 path: None,
             },
+            TemplateEntry {
+                id: CPP_MIGRATE_ID.into(),
+                name: CPP_MIGRATE_NAME.into(),
+                description: "C++ remake: review runbook, idiomatic readable C++, byte-match \
+(Phase 1 layout-free by default)"
+                    .into(),
+                kind: TemplateKind::Builtin,
+                path: None,
+            },
         ];
 
         if let Ok(rd) = fs::read_dir(&templates_dir) {
@@ -532,6 +542,9 @@ impl TemplateStore {
             TemplateKind::Builtin if entry.id == BUILTIN_EXPERIMENTAL_ID => {
                 // Same stock body as chaos-viewer (experimental merged into default).
                 Ok(build_builtin_prompt(project, functions, opts))
+            }
+            TemplateKind::Builtin if entry.id == CPP_MIGRATE_ID => {
+                Ok(build_cpp_migrate_prompt(project, functions, opts))
             }
             TemplateKind::Builtin => Ok(build_builtin_prompt(project, functions, opts)),
             TemplateKind::User(t) => Ok(render_user_template(t, project, functions, opts)),

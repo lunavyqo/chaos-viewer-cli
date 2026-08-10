@@ -49,6 +49,8 @@ pub struct PromptOptions {
     /// One-off operator notes without a new template. TUI: Prompt **`a`**
     /// (session RAM only). CLI: `chaos prompt --append` (that process only).
     pub quick_addition: Option<String>,
+    /// Phase emphasis for the `chaos-cpp-migrate` built-in template.
+    pub cpp_migrate_phase: Option<crate::cpp_migrate::CppMigratePhase>,
 }
 
 impl Default for PromptOptions {
@@ -63,6 +65,7 @@ impl Default for PromptOptions {
             provenance_reasoning: None,
             provenance_harness: None,
             quick_addition: None,
+            cpp_migrate_phase: None,
         }
     }
 }
@@ -678,7 +681,7 @@ Never unclaim a function you matched byte-identical.
 }
 
 /// Template fill matching web `fillTemplate` placeholders exactly.
-fn fill_template(t: &str, project: &ProjectConfig, fn_: &ChaosFunction) -> String {
+pub(crate) fn fill_template(t: &str, project: &ProjectConfig, fn_: &ChaosFunction) -> String {
     t.replace("{github}", &project.github)
         .replace("{name}", &fn_.name)
         .replace("{module}", &fn_.module)

@@ -27,15 +27,17 @@ use crate::claims::{
 };
 use crate::clipboard::copy_text;
 use crate::conventions::Convention;
+use crate::cpp_migrate::{CppMigratePhase, CPP_MIGRATE_ID};
 use crate::discover::sources_equivalent;
 use crate::grok_launch::{
     launch_agent_tagged, resolve_repo_cwd, AgentKind, GrokLaunchMode, TerminalHost,
 };
+use crate::langmode::phase1_symbol_set;
 use crate::load::{
     details_base_from_source, ensure_module_chunk, load_chaos_db_opts, load_function_detail,
     DataSource, DetailCache, DETAIL_PREWARM_CONCURRENCY,
 };
-use crate::prioritize::{priority_rows, PriorityMode};
+use crate::prioritize::{priority_rows, priority_rows_cpp_phase1, PriorityMode};
 use crate::projects::{ProjectProfile, ProjectStore};
 use crate::prompt::{batch_max, PromptOptions};
 use crate::schema::{format_pct, ChaosDb, ChaosFunction, FunctionDetail, ProjectConfig};
@@ -965,7 +967,8 @@ OVERVIEW
   Shift+Del   clear active slot only
 
 PRIORITIES
-  n           cycle Nearly / Scaffolded / Biggest / Smallest
+  n           cycle Nearly / Scaffolded / Biggest / Smallest / C++ Phase 1
+              Phase 1 needs local_repo + tools/langmode_audit.py (layout-free SDK)
   j / k       move in ranked list (detail pane updates below, same as Overview)
   enter       jump to Overview with that function selected
   pgup/pgdn   scroll detail pane · [ / ] one line
@@ -975,7 +978,8 @@ PROMPT
   j / k       scroll prompt text
   pgup/pgdn   scroll prompt by page
   t           next prompt template (builtins + ~/.config/chaos/templates)
-              builtins: chaos-viewer (match + provenance) · chaos-experimental (alias)
+              builtins: chaos-viewer · chaos-experimental (alias) · chaos-cpp-migrate
+              (C++ remake: review runbook, idiomatic readable C++, byte-match)
   n           new template (copy of chaos-viewer → editor)
   e           edit current user template in $EDITOR / nano
   Shift+t     set current template as default
@@ -2171,7 +2175,25 @@ or Discord: DM bot `key` · enter when ready"
             self.priority_list.clear();
             return;
         };
-        let rows = priority_rows(&db.functions, &self.locked_by, self.priority_mode);
+        let rows = if self.priority_mode == PriorityMode::CppPhase1 {
+            match self.resolve_local_repo() {
+                Some(repo) => match phase1_symbol_set(&repo) {
+                    Ok(syms) => priority_rows_cpp_phase1(&db.functions, &self.locked_by, &syms),
+                    Err(e) => {
+                        self.status =
+                            format!("C++ Phase 1: langmode_audit failed ({e:#}) · set local_repo");
+                        Vec::new()
+                    }
+                },
+                None => {
+                    self.status =
+                        "C++ Phase 1 needs local_repo (projects · r) for langmode_audit.py".into();
+                    Vec::new()
+                }
+            }
+        } else {
+            priority_rows(&db.functions, &self.locked_by, self.priority_mode)
+        };
         self.priority_list = rows
             .into_iter()
             .filter_map(|f| self.id_index.get(&f.id).copied())
@@ -2554,6 +2576,11 @@ or Discord: DM bot `key` · enter when ready"
                 Some(t.to_string())
             }
         };
+        let cpp_migrate_phase = if self.prompt_template_id == CPP_MIGRATE_ID {
+            Some(CppMigratePhase::Phase1SdkNamespaces)
+        } else {
+            None
+        };
         PromptOptions {
             claims_session: self.claims_session.clone(),
             include_near_miss_draft: self.include_near_miss_draft,
@@ -2564,6 +2591,7 @@ or Discord: DM bot `key` · enter when ready"
             provenance_reasoning: Some(self.template_store.provenance_reasoning().to_string()),
             provenance_harness: Some(self.template_store.provenance_harness().to_string()),
             quick_addition,
+            cpp_migrate_phase,
         }
     }
 
@@ -3825,12 +3853,11 @@ chaos projects local-repo <id> /path/to/decomp \
                 self.release_my_claims().await;
             }
             KeyCode::Char('n') if self.screen == Screen::Priorities => {
-                self.priority_mode = match self.priority_mode {
-                    PriorityMode::Nearly => PriorityMode::Scaffolded,
-                    PriorityMode::Scaffolded => PriorityMode::Biggest,
-                    PriorityMode::Biggest => PriorityMode::Smallest,
-                    PriorityMode::Smallest => PriorityMode::Nearly,
-                };
+                self.priority_mode = self.priority_mode.cycle();
+                // When entering C++ Phase 1 worklist, switch prompt template to migrate.
+                if self.priority_mode == PriorityMode::CppPhase1 {
+                    self.prompt_template_id = CPP_MIGRATE_ID.to_string();
+                }
                 self.rebuild_priorities();
                 self.ensure_selected_detail();
                 self.status = format!(
@@ -4949,6 +4976,13 @@ chaos projects local-repo <id> /path/to/decomp \
                     PriorityMode::Nearly => format!("div={}", f.div.unwrap_or(0)),
                     PriorityMode::Scaffolded => format!("sim={:.2}", f.sim.unwrap_or(0.0)),
                     PriorityMode::Biggest | PriorityMode::Smallest => format!("{}B", f.size),
+                    PriorityMode::CppPhase1 => {
+                        if f.matched {
+                            format!("matched · {}B · migrate", f.size)
+                        } else {
+                            format!("{}B · migrate", f.size)
+                        }
+                    }
                 };
                 let in_batch = self.batch_membership(&f.id).is_some();
                 let name_fg = if selected {

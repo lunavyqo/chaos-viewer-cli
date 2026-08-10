@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **C++ migrate / Phase 1 (layout-free)** — built-in template `chaos-cpp-migrate`
+  (review runbook, idiomatic readable C++, byte-match). Docs:
+  [`docs/cpp-migrate.md`](docs/cpp-migrate.md). Tools catalog: langmode_audit,
+  gen_header, eligible, header_cpp_sweep, affected_src.
+
 - **Isolated agent worktrees** — each **`g`** / mass-batcher launch creates a
   fresh `git worktree` under `$TMPDIR/chaos-agent-*` from `local_repo` so parallel
   agents do not share one checkout or stomp branches. Prompt preamble names the
