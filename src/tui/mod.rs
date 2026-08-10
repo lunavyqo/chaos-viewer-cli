@@ -37,7 +37,9 @@ use crate::load::{
     details_base_from_source, ensure_module_chunk, load_chaos_db_opts, load_function_detail,
     DataSource, DetailCache, DETAIL_PREWARM_CONCURRENCY,
 };
-use crate::prioritize::{priority_rows, priority_rows_cpp_phase1, PriorityMode};
+use crate::prioritize::{
+    cpp_migrate_rows, is_layout_free_fn, priority_rows, CppMigrateSort, PriorityMode,
+};
 use crate::projects::{ProjectProfile, ProjectStore};
 use crate::prompt::{batch_max, PromptOptions};
 use crate::schema::{format_pct, ChaosDb, ChaosFunction, FunctionDetail, ProjectConfig};
@@ -97,7 +99,42 @@ impl ToolsFilter {
     }
 }
 
-/// Overview function list: which match states to show.
+/// Top-level task mode (not a filter, not a priority sub-list).
+///
+/// **Match** — unmatched matching (stock chaos-viewer).
+/// **CppMigrate** — C++ language-mode remake (Phase 1 layout-free); Overview +
+/// Priorities both show that worklist only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum WorkMode {
+    #[default]
+    Match,
+    CppMigrate,
+}
+
+impl WorkMode {
+    fn cycle(self) -> Self {
+        match self {
+            Self::Match => Self::CppMigrate,
+            Self::CppMigrate => Self::Match,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Match => "match",
+            Self::CppMigrate => "C++ migrate",
+        }
+    }
+
+    fn short(self) -> &'static str {
+        match self {
+            Self::Match => "MATCH",
+            Self::CppMigrate => "CPP",
+        }
+    }
+}
+
+/// Overview function list: which match states to show (**Match** work mode only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum MatchFilter {
     #[default]
@@ -434,9 +471,18 @@ struct App {
     id_index: HashMap<String, usize>,
     /// `module` → indices into `db.functions` (module switch without full atlas scan).
     module_index: HashMap<String, Vec<usize>>,
+    /// Match vs C++ migrate (Shift+w). Drives Overview + Priorities.
+    work_mode: WorkMode,
+    /// Layout-free symbols when in CppMigrate (from langmode_audit).
+    layout_free_symbols: HashSet<String>,
+    /// Last error / note from refreshing layout-free list.
+    layout_free_note: String,
     match_filter: MatchFilter,
     module_sort: ModuleSort,
+    /// Match-mode priority list only (nearly / scaffolded / biggest / smallest).
     priority_mode: PriorityMode,
+    /// Sort for Priorities when work_mode is CppMigrate.
+    cpp_migrate_sort: CppMigrateSort,
     priority_list: Vec<usize>,
     priority_sel: usize,
     priority_offset: usize,
@@ -554,9 +600,13 @@ impl App {
             fn_offset: 0,
             id_index: HashMap::new(),
             module_index: HashMap::new(),
+            work_mode: WorkMode::Match,
+            layout_free_symbols: HashSet::new(),
+            layout_free_note: String::new(),
             match_filter: MatchFilter::All,
             module_sort: ModuleSort::Name,
             priority_mode: PriorityMode::Nearly,
+            cpp_migrate_sort: CppMigrateSort::default(),
             priority_list: Vec::new(),
             priority_sel: 0,
             priority_offset: 0,
@@ -792,6 +842,10 @@ impl App {
                     action: "mod",
                 },
                 KeyHint {
+                    key: "S-w",
+                    action: "mode",
+                },
+                KeyHint {
                     key: "m/s",
                     action: "filter/sort",
                 },
@@ -816,6 +870,10 @@ impl App {
                 KeyHint {
                     key: "j/k",
                     action: "move",
+                },
+                KeyHint {
+                    key: "S-w",
+                    action: "mode",
                 },
                 KeyHint {
                     key: "n",
@@ -953,9 +1011,15 @@ GLOBAL
               Prompt page uses the active batch only (not the Overview cursor)
               badges: [B3] in a single batch, or [2:3] = batch 2 slot 3 when multi
 
+WORK MODE (global when atlas loaded)
+  Shift+w     toggle Match ↔ C++ migrate  (separate task, not a filter/priority)
+              Match: unmatched matching (stock). C++ migrate: Phase 1 layout-free
+              remakes. Overview + Priorities both follow this mode.
+
 OVERVIEW
-  top: modules (h/l) · functions (j/k) · m match filter · s module sort · / search
-              unmatched filter hides fully matched modules
+  top: modules (h/l) · functions (j/k) · m match filter (Match mode) · s sort · /
+              In C++ migrate: only layout-free candidates (no match filter)
+              unmatched filter hides fully matched modules (Match mode)
               sort: name · worst/best by unmatched left · most fns · most bytes
   bottom: detail pane for the selected function (loads as you move)
   pgup/pgdn   scroll the detail pane (j/k still move the function list)
@@ -967,8 +1031,8 @@ OVERVIEW
   Shift+Del   clear active slot only
 
 PRIORITIES
-  n           cycle Nearly / Scaffolded / Biggest / Smallest / C++ Phase 1
-              Phase 1 needs local_repo + tools/langmode_audit.py (layout-free SDK)
+  Match mode: n cycles Nearly / Scaffolded / Biggest / Smallest only
+  C++ migrate: full layout-free worklist; n cycles name / size sorts
   j / k       move in ranked list (detail pane updates below, same as Overview)
   enter       jump to Overview with that function selected
   pgup/pgdn   scroll detail pane · [ / ] one line
@@ -979,7 +1043,8 @@ PROMPT
   pgup/pgdn   scroll prompt by page
   t           next prompt template (builtins + ~/.config/chaos/templates)
               builtins: chaos-viewer · chaos-experimental (alias) · chaos-cpp-migrate
-              (C++ remake: review runbook, idiomatic readable C++, byte-match)
+              (C++ remake: review runbook, idiomatic readable C++, byte-match;
+              auto-selected when work mode is C++ migrate)
   n           new template (copy of chaos-viewer → editor)
   e           edit current user template in $EDITOR / nano
   Shift+t     set current template as default
@@ -2014,6 +2079,12 @@ or Discord: DM bot `key` · enter when ready"
         // One linear pass for counts instead of O(modules × functions) every frame.
         let mut totals: HashMap<String, ModuleAgg> = HashMap::new();
         for f in &db.functions {
+            // C++ migrate: only count layout-free candidates.
+            if self.work_mode == WorkMode::CppMigrate
+                && !is_layout_free_fn(f, &self.layout_free_symbols)
+            {
+                continue;
+            }
             let e = totals.entry(f.module.clone()).or_default();
             e.total += 1;
             e.bytes = e.bytes.saturating_add(f.size);
@@ -2022,12 +2093,14 @@ or Discord: DM bot `key` · enter when ready"
             }
         }
         let mut mods: Vec<String> = totals.keys().cloned().collect();
-        // Apply match filter to the module list (matched view drops never-touched modules).
-        let filter = self.match_filter;
-        mods.retain(|m| {
-            let s = totals.get(m).copied().unwrap_or_default();
-            filter.keeps_module(s.matched, s.total)
-        });
+        if self.work_mode == WorkMode::Match {
+            // Apply match filter to the module list (matched view drops never-touched modules).
+            let filter = self.match_filter;
+            mods.retain(|m| {
+                let s = totals.get(m).copied().unwrap_or_default();
+                filter.keeps_module(s.matched, s.total)
+            });
+        }
         sort_modules(&mut mods, &totals, self.module_sort);
         let prev = self.selected_module().map(str::to_string);
         self.module_counts = mods
@@ -2115,13 +2188,18 @@ or Discord: DM bot `key` · enter when ready"
         let module = self.selected_module().map(str::to_string);
         let q = self.search.to_ascii_lowercase();
         let filter = self.match_filter;
+        let cpp = self.work_mode == WorkMode::CppMigrate;
         let prev_id = self.selected_id.clone();
 
         // Prefer per-module index (O(module size)) over scanning the whole atlas.
         // Search: only lowercases the needle once; haystack uses ASCII case fold
         // without allocating three full lowercase copies per function.
         let matches = |f: &ChaosFunction| {
-            if !filter.allows(f.matched) {
+            if cpp {
+                if !is_layout_free_fn(f, &self.layout_free_symbols) {
+                    return false;
+                }
+            } else if !filter.allows(f.matched) {
                 return false;
             }
             if q.is_empty() {
@@ -2170,33 +2248,96 @@ or Discord: DM bot `key` · enter when ready"
         self.sync_selection_from_fn();
     }
 
-    fn rebuild_priorities(&mut self) {
-        let Some(db) = &self.db else {
-            self.priority_list.clear();
+    /// Refresh layout-free set from `local_repo` (C++ migrate work mode).
+    fn refresh_layout_free(&mut self) {
+        self.layout_free_symbols.clear();
+        self.layout_free_note.clear();
+        match self.resolve_local_repo() {
+            Some(repo) => match phase1_symbol_set(&repo) {
+                Ok(syms) => {
+                    let n = syms.len();
+                    self.layout_free_note = format!("{n} layout-free symbols");
+                    self.layout_free_symbols = syms;
+                }
+                Err(e) => {
+                    self.layout_free_note = format!("langmode_audit failed: {e:#}");
+                }
+            },
+            None => {
+                self.layout_free_note =
+                    "set local_repo (projects · r) for langmode_audit.py".into();
+            }
+        }
+    }
+
+    fn set_work_mode(&mut self, mode: WorkMode) {
+        if self.work_mode == mode {
             return;
-        };
-        let rows = if self.priority_mode == PriorityMode::CppPhase1 {
-            match self.resolve_local_repo() {
-                Some(repo) => match phase1_symbol_set(&repo) {
-                    Ok(syms) => priority_rows_cpp_phase1(&db.functions, &self.locked_by, &syms),
-                    Err(e) => {
-                        self.status =
-                            format!("C++ Phase 1: langmode_audit failed ({e:#}) · set local_repo");
-                        Vec::new()
-                    }
-                },
-                None => {
-                    self.status =
-                        "C++ Phase 1 needs local_repo (projects · r) for langmode_audit.py".into();
-                    Vec::new()
+        }
+        self.work_mode = mode;
+        match mode {
+            WorkMode::CppMigrate => {
+                self.refresh_layout_free();
+                self.prompt_template_id = CPP_MIGRATE_ID.to_string();
+            }
+            WorkMode::Match => {
+                // Leave template as-is unless it was migrate-only.
+                if self.prompt_template_id == CPP_MIGRATE_ID {
+                    self.prompt_template_id = BUILTIN_ID.to_string();
                 }
             }
+        }
+        if let Some(db) = self.db.clone() {
+            self.rebuild_modules(&db);
+        }
+        self.rebuild_functions();
+        self.rebuild_priorities();
+        self.ensure_selected_detail();
+        self.invalidate_detail_lines();
+    }
+
+    fn cycle_work_mode(&mut self) {
+        self.set_work_mode(self.work_mode.cycle());
+        let extra = if self.work_mode == WorkMode::CppMigrate {
+            format!(" · {}", self.layout_free_note)
         } else {
-            priority_rows(&db.functions, &self.locked_by, self.priority_mode)
+            String::new()
         };
-        self.priority_list = rows
-            .into_iter()
-            .filter_map(|f| self.id_index.get(&f.id).copied())
+        self.status = format!(
+            "Work mode → {}  (Shift+w toggles · Overview + Priorities){extra}",
+            self.work_mode.label()
+        );
+    }
+
+    fn rebuild_priorities(&mut self) {
+        if self.db.is_none() {
+            self.priority_list.clear();
+            return;
+        }
+        if self.work_mode == WorkMode::CppMigrate
+            && self.layout_free_symbols.is_empty()
+            && self.layout_free_note.is_empty()
+        {
+            self.refresh_layout_free();
+        }
+        let ids: Vec<String> = {
+            let db = self.db.as_ref().unwrap();
+            let rows = match self.work_mode {
+                WorkMode::CppMigrate => cpp_migrate_rows(
+                    &db.functions,
+                    &self.locked_by,
+                    &self.layout_free_symbols,
+                    self.cpp_migrate_sort,
+                ),
+                WorkMode::Match => {
+                    priority_rows(&db.functions, &self.locked_by, self.priority_mode)
+                }
+            };
+            rows.iter().map(|f| f.id.clone()).collect()
+        };
+        self.priority_list = ids
+            .iter()
+            .filter_map(|id| self.id_index.get(id).copied())
             .collect();
         self.priority_sel = 0;
         self.priority_offset = 0;
@@ -2576,7 +2717,9 @@ or Discord: DM bot `key` · enter when ready"
                 Some(t.to_string())
             }
         };
-        let cpp_migrate_phase = if self.prompt_template_id == CPP_MIGRATE_ID {
+        let cpp_migrate_phase = if self.work_mode == WorkMode::CppMigrate
+            || self.prompt_template_id == CPP_MIGRATE_ID
+        {
             Some(CppMigratePhase::Phase1SdkNamespaces)
         } else {
             None
@@ -3852,19 +3995,31 @@ chaos projects local-repo <id> /path/to/decomp \
             KeyCode::Char('x') if self.screen == Screen::Claims => {
                 self.release_my_claims().await;
             }
-            KeyCode::Char('n') if self.screen == Screen::Priorities => {
-                self.priority_mode = self.priority_mode.cycle();
-                // When entering C++ Phase 1 worklist, switch prompt template to migrate.
-                if self.priority_mode == PriorityMode::CppPhase1 {
-                    self.prompt_template_id = CPP_MIGRATE_ID.to_string();
+            KeyCode::Char('n') if self.screen == Screen::Priorities => match self.work_mode {
+                WorkMode::Match => {
+                    self.priority_mode = self.priority_mode.cycle();
+                    self.rebuild_priorities();
+                    self.ensure_selected_detail();
+                    self.status = format!(
+                        "Priority: {} ({} rows) · Match mode · Shift+w for C++ migrate",
+                        self.priority_mode.label(),
+                        self.priority_list.len()
+                    );
                 }
-                self.rebuild_priorities();
-                self.ensure_selected_detail();
-                self.status = format!(
-                    "Priority mode: {} ({} rows)",
-                    self.priority_mode.label(),
-                    self.priority_list.len()
-                );
+                WorkMode::CppMigrate => {
+                    self.cpp_migrate_sort = self.cpp_migrate_sort.cycle();
+                    self.rebuild_priorities();
+                    self.ensure_selected_detail();
+                    self.status = format!(
+                        "C++ migrate sort: {} ({} rows) · Shift+w back to Match",
+                        self.cpp_migrate_sort.label(),
+                        self.priority_list.len()
+                    );
+                }
+            },
+            // Global: Match ↔ C++ migrate (separate work mode, not a priority).
+            KeyCode::Char('w') if mods.contains(KeyModifiers::SHIFT) && self.db.is_some() => {
+                self.cycle_work_mode();
             }
             KeyCode::Char('n') if self.screen == Screen::Tools => {
                 self.tools_filter = self.tools_filter.cycle();
@@ -3890,18 +4045,23 @@ chaos projects local-repo <id> /path/to/decomp \
                 self.move_tools_sel(4);
             }
             KeyCode::Char('m') if self.screen == Screen::Overview => {
-                self.match_filter = self.match_filter.cycle();
-                if let Some(db) = self.db.clone() {
-                    self.rebuild_modules(&db);
+                if self.work_mode == WorkMode::CppMigrate {
+                    self.status =
+                        "C++ migrate Overview has no match filter · Shift+w → Match mode".into();
+                } else {
+                    self.match_filter = self.match_filter.cycle();
+                    if let Some(db) = self.db.clone() {
+                        self.rebuild_modules(&db);
+                    }
+                    self.rebuild_functions();
+                    self.ensure_selected_detail();
+                    self.status = format!(
+                        "Overview filter: {} ({} modules · {} functions)",
+                        self.match_filter.label(),
+                        self.module_list.len(),
+                        self.fn_list.len()
+                    );
                 }
-                self.rebuild_functions();
-                self.ensure_selected_detail();
-                self.status = format!(
-                    "Overview filter: {} ({} modules · {} functions)",
-                    self.match_filter.label(),
-                    self.module_list.len(),
-                    self.fn_list.len()
-                );
             }
             KeyCode::Char('s') if self.screen == Screen::Overview => {
                 self.module_sort = self.module_sort.cycle();
@@ -4493,7 +4653,8 @@ chaos projects local-repo <id> /path/to/decomp \
                 None => format!("{atlas} [{conv}]"),
             };
             format!(
-                " chaos  ·  {proj}  ·  {}/{} fn ({}%)  ·  {}/{} B ({}%)  ·  {batch_bit}  ·  gen {gen}  ·  p projects",
+                " chaos  ·  {proj}  ·  mode:{}  ·  {}/{} fn ({}%)  ·  {}/{} B ({}%)  ·  {batch_bit}  ·  gen {gen}  ·  S-w · p",
+                self.work_mode.short(),
                 db.stats.matched_functions,
                 db.stats.total_functions,
                 format_pct(db.stats.matched_functions, db.stats.total_functions),
@@ -4827,15 +4988,25 @@ chaos projects local-repo <id> /path/to/decomp \
                 Line::from(Span::styled(format!("{mark}{m}  {counts}"), style))
             })
             .collect();
-        let mod_title = match self.match_filter {
-            MatchFilter::MatchedOnly => {
-                format!(
-                    " Modules  (matches · {} · s/h/l) ",
-                    self.module_sort.short()
-                )
-            }
-            MatchFilter::All | MatchFilter::UnmatchedOnly => {
-                format!(" Modules  ({} · s/h/l) ", self.module_sort.short())
+        let mod_title = if self.work_mode == WorkMode::CppMigrate {
+            format!(
+                " Modules  [CPP layout-free · {} · s/h/l · S-w] ",
+                self.module_sort.short()
+            )
+        } else {
+            match self.match_filter {
+                MatchFilter::MatchedOnly => {
+                    format!(
+                        " Modules  (matches · {} · s/h/l · S-w mode) ",
+                        self.module_sort.short()
+                    )
+                }
+                MatchFilter::All | MatchFilter::UnmatchedOnly => {
+                    format!(
+                        " Modules  ({} · s/h/l · S-w mode) ",
+                        self.module_sort.short()
+                    )
+                }
             }
         };
         // offset 0: lines are already the visible window
@@ -4917,17 +5088,22 @@ chaos projects local-repo <id> /path/to/decomp \
                     .is_some_and(|f| mod_name == Some(f.module.as_str()))
             })
             .count();
-        let filter = self.match_filter.label();
+        let mode_bit = self.work_mode.short();
+        let filter = if self.work_mode == WorkMode::CppMigrate {
+            "layout-free"
+        } else {
+            self.match_filter.label()
+        };
         let title = if self.search.is_empty() {
             format!(
-                " Functions ({}) · {filter} · batch {} ({} here) · m · b · ,/. ",
+                " Functions ({}) · [{mode_bit}] {filter} · batch {} ({} here) · S-w · b · ,/. ",
                 self.fn_list.len(),
                 self.batch_summary(),
                 batched_here
             )
         } else {
             format!(
-                " Functions ({}) · {filter} · /{} · batch {} · m · esc done ",
+                " Functions ({}) · [{mode_bit}] /{} · batch {} · esc done ",
                 self.fn_list.len(),
                 self.search,
                 self.batch_summary()
@@ -4948,12 +5124,20 @@ chaos projects local-repo <id> /path/to/decomp \
             .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
             .split(area);
 
-        let title = format!(
-            " {}  ·  {} rows  ·  batch {}  ·  n cycle · enter · b · ,/. · pgup detail ",
-            self.priority_mode.label(),
-            self.priority_list.len(),
-            self.batch_summary()
-        );
+        let title = match self.work_mode {
+            WorkMode::Match => format!(
+                " {}  ·  {} rows  ·  batch {}  ·  n cycle · S-w mode · enter · b · pgup ",
+                self.priority_mode.label(),
+                self.priority_list.len(),
+                self.batch_summary()
+            ),
+            WorkMode::CppMigrate => format!(
+                " C++ migrate · {}  ·  {} rows  ·  batch {}  ·  n sort · S-w · enter · b · pgup ",
+                self.cpp_migrate_sort.label(),
+                self.priority_list.len(),
+                self.batch_summary()
+            ),
+        };
         let height = rows[0].height.saturating_sub(2) as usize;
         Self::clamp_scroll(
             self.priority_sel,
@@ -4972,15 +5156,18 @@ chaos projects local-repo <id> /path/to/decomp \
                 } else {
                     self.theme.bg
                 };
-                let extra = match self.priority_mode {
-                    PriorityMode::Nearly => format!("div={}", f.div.unwrap_or(0)),
-                    PriorityMode::Scaffolded => format!("sim={:.2}", f.sim.unwrap_or(0.0)),
-                    PriorityMode::Biggest | PriorityMode::Smallest => format!("{}B", f.size),
-                    PriorityMode::CppPhase1 => {
-                        if f.matched {
-                            format!("matched · {}B · migrate", f.size)
-                        } else {
-                            format!("{}B · migrate", f.size)
+                let extra = if self.work_mode == WorkMode::CppMigrate {
+                    if f.matched {
+                        format!("matched · {}B · migrate", f.size)
+                    } else {
+                        format!("{}B · migrate", f.size)
+                    }
+                } else {
+                    match self.priority_mode {
+                        PriorityMode::Nearly => format!("div={}", f.div.unwrap_or(0)),
+                        PriorityMode::Scaffolded => format!("sim={:.2}", f.sim.unwrap_or(0.0)),
+                        PriorityMode::Biggest | PriorityMode::Smallest => {
+                            format!("{}B", f.size)
                         }
                     }
                 };

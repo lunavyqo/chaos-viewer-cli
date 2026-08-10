@@ -31,6 +31,9 @@ pub use load::{
     details_base_from_source, ensure_module_chunk, load_chaos_db, load_chaos_db_opts,
     load_function_detail, DataSource, DetailCache, DETAIL_PREWARM_CONCURRENCY,
 };
-pub use prioritize::{priority_rows, priority_rows_cpp_phase1, PriorityMode};
+pub use prioritize::{
+    cpp_migrate_rows, is_layout_free_fn, priority_rows, priority_rows_cpp_phase1, CppMigrateSort,
+    PriorityMode,
+};
 pub use prompt::{build_prompt, PromptOptions};
 pub use schema::{ChaosDb, ChaosFunction, FunctionDetail, MatchProvenance, ProjectConfig, Stats};

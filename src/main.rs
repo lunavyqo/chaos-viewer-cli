@@ -58,7 +58,8 @@ enum Commands {
     Stats,
     /// List functions (optionally by priority mode)
     List {
-        /// nearly | scaffolded | biggest | smallest | cpp-phase1 (default: all unmatched sample)
+        /// nearly | scaffolded | biggest | smallest (Match priorities)
+        /// or cpp-phase1 / layout-free (C++ migrate worklist; needs local_repo)
         #[arg(long)]
         priority: Option<String>,
         #[arg(long, default_value_t = 25)]
@@ -309,11 +310,15 @@ async fn main() -> Result<()> {
             let locked = merge_locked_map(&db.functions, &claims);
 
             if let Some(p) = priority {
-                let mode = PriorityMode::parse(&p)
-                    .with_context(|| format!("unknown priority mode: {p}"))?;
-                if mode == PriorityMode::CppPhase1 {
+                let pl = p.to_ascii_lowercase();
+                // C++ migrate worklist is a separate task (not a Match priority).
+                if matches!(
+                    pl.as_str(),
+                    "cpp-phase1" | "phase1" | "layout-free" | "cpp1" | "sdk" | "cpp-migrate"
+                ) {
                     let repo = default_local_repo().with_context(|| {
-                        "cpp-phase1 needs a local decomp (CHAOS_LOCAL_REPO or cwd with tools/langmode_audit.py)"
+                        "cpp-phase1 / layout-free needs a local decomp \
+(CHAOS_LOCAL_REPO or cwd with tools/langmode_audit.py)"
                     })?;
                     let syms = phase1_symbol_set(&repo)?;
                     let rows = priority_rows_cpp_phase1(&db.functions, &locked, &syms);
@@ -321,6 +326,8 @@ async fn main() -> Result<()> {
                         print_fn_line(f, &locked);
                     }
                 } else {
+                    let mode = PriorityMode::parse(&p)
+                        .with_context(|| format!("unknown priority mode: {p}"))?;
                     let rows = priority_rows(&db.functions, &locked, mode);
                     for f in rows.into_iter().take(limit) {
                         print_fn_line(f, &locked);

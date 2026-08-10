@@ -1,4 +1,7 @@
-//! Priority ranking (matches web viewer rules).
+//! Priority ranking for **Match** mode (web viewer rules).
+//!
+//! C++ migrate is a separate [`crate::tui`] **work mode**, not a fifth priority
+//! list mixed with Nearly / Scaffolded / Biggest / Smallest.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,8 +13,6 @@ pub enum PriorityMode {
     Scaffolded,
     Biggest,
     Smallest,
-    /// C++ migrate Phase 1: layout-free SDK namespaces (`langmode_audit --list layout-free`).
-    CppPhase1,
 }
 
 impl PriorityMode {
@@ -21,7 +22,6 @@ impl PriorityMode {
             Self::Scaffolded => "scaffolded",
             Self::Biggest => "biggest",
             Self::Smallest => "smallest",
-            Self::CppPhase1 => "cpp-phase1",
         }
     }
 
@@ -31,7 +31,6 @@ impl PriorityMode {
             "scaffolded" | "scaffold" | "sim" => Some(Self::Scaffolded),
             "biggest" | "bytes" | "size" => Some(Self::Biggest),
             "smallest" | "small" | "tiny" => Some(Self::Smallest),
-            "cpp-phase1" | "phase1" | "layout-free" | "cpp1" | "sdk" => Some(Self::CppPhase1),
             _ => None,
         }
     }
@@ -42,7 +41,6 @@ impl PriorityMode {
             Self::Scaffolded => "Best scaffolded",
             Self::Biggest => "Biggest bytes",
             Self::Smallest => "Smallest functions",
-            Self::CppPhase1 => "C++ Phase 1 (layout-free)",
         }
     }
 
@@ -51,29 +49,46 @@ impl PriorityMode {
             Self::Nearly => Self::Scaffolded,
             Self::Scaffolded => Self::Biggest,
             Self::Biggest => Self::Smallest,
-            Self::Smallest => Self::CppPhase1,
-            Self::CppPhase1 => Self::Nearly,
+            Self::Smallest => Self::Nearly,
+        }
+    }
+}
+
+/// Sort for the C++ migrate worklist (Priorities page in CppMigrate mode only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CppMigrateSort {
+    #[default]
+    Name,
+    SizeAsc,
+    SizeDesc,
+}
+
+impl CppMigrateSort {
+    pub fn cycle(self) -> Self {
+        match self {
+            Self::Name => Self::SizeAsc,
+            Self::SizeAsc => Self::SizeDesc,
+            Self::SizeDesc => Self::Name,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Name => "name a–z",
+            Self::SizeAsc => "smallest first",
+            Self::SizeDesc => "biggest first",
         }
     }
 }
 
 const TOP_N: usize = 25;
 
-/// Rank unmatched, unclaimed functions for the given mode.
-///
-/// For [`PriorityMode::CppPhase1`], prefer [`priority_rows_cpp_phase1`] with a
-/// symbol set from `langmode_audit.py --list layout-free` (matched functions).
+/// Rank unmatched, unclaimed functions for Match-mode priorities.
 pub fn priority_rows<'a>(
     functions: &'a [ChaosFunction],
     locked_by: &HashMap<String, String>,
     mode: PriorityMode,
 ) -> Vec<&'a ChaosFunction> {
-    if mode == PriorityMode::CppPhase1 {
-        // Without a layout-free set, fall back to empty — caller should use
-        // priority_rows_cpp_phase1 after loading langmode data.
-        return Vec::new();
-    }
-
     let mut un: Vec<&ChaosFunction> = functions
         .iter()
         .filter(|f| !f.matched && !locked_by.contains_key(&f.id))
@@ -105,24 +120,42 @@ pub fn priority_rows<'a>(
             un.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
         }
         PriorityMode::Smallest => {
-            // Same filters as Biggest: open work only, no floor parking.
-            // Whole-repo ranking by size ascending (quick wins / easy targets).
             un.retain(|f| f.floor.is_none());
             un.sort_by(|a, b| a.size.cmp(&b.size).then_with(|| a.name.cmp(&b.name)));
         }
-        PriorityMode::CppPhase1 => unreachable!("handled above"),
     }
 
     un.into_iter().take(TOP_N).collect()
 }
 
-/// Phase 1 C++ migrate targets: atlas rows whose name / src stem is layout-free.
+/// Whether an atlas row is a layout-free (Phase 1) candidate.
+pub fn is_layout_free_fn(f: &ChaosFunction, layout_free_symbols: &HashSet<String>) -> bool {
+    if layout_free_symbols.is_empty() {
+        return false;
+    }
+    if layout_free_symbols.contains(&f.name) {
+        return true;
+    }
+    if let Some(src) = f.src_path.as_deref() {
+        if let Some(stem) = std::path::Path::new(src)
+            .file_stem()
+            .and_then(|s| s.to_str())
+        {
+            return layout_free_symbols.contains(stem);
+        }
+    }
+    false
+}
+
+/// C++ migrate Phase 1 worklist from a layout-free symbol set.
 ///
-/// Includes **matched** functions (migration work, not fresh matching).
-pub fn priority_rows_cpp_phase1<'a>(
+/// Includes **matched** functions (migration, not fresh matching). Not capped
+/// like Match priorities — Phase 1 lists are small.
+pub fn cpp_migrate_rows<'a>(
     functions: &'a [ChaosFunction],
     locked_by: &HashMap<String, String>,
     layout_free_symbols: &HashSet<String>,
+    sort: CppMigrateSort,
 ) -> Vec<&'a ChaosFunction> {
     if layout_free_symbols.is_empty() {
         return Vec::new();
@@ -130,23 +163,34 @@ pub fn priority_rows_cpp_phase1<'a>(
     let mut rows: Vec<&ChaosFunction> = functions
         .iter()
         .filter(|f| !locked_by.contains_key(&f.id))
-        .filter(|f| {
-            if layout_free_symbols.contains(&f.name) {
-                return true;
-            }
-            if let Some(src) = f.src_path.as_deref() {
-                if let Some(stem) = std::path::Path::new(src)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                {
-                    return layout_free_symbols.contains(stem);
-                }
-            }
-            false
-        })
+        .filter(|f| is_layout_free_fn(f, layout_free_symbols))
         .collect();
-    rows.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.size.cmp(&b.size)));
-    rows.into_iter().take(TOP_N).collect()
+    match sort {
+        CppMigrateSort::Name => {
+            rows.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.size.cmp(&b.size)));
+        }
+        CppMigrateSort::SizeAsc => {
+            rows.sort_by(|a, b| a.size.cmp(&b.size).then_with(|| a.name.cmp(&b.name)));
+        }
+        CppMigrateSort::SizeDesc => {
+            rows.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+        }
+    }
+    rows
+}
+
+/// Alias kept for CLI / docs that still say “phase1 rows”.
+pub fn priority_rows_cpp_phase1<'a>(
+    functions: &'a [ChaosFunction],
+    locked_by: &HashMap<String, String>,
+    layout_free_symbols: &HashSet<String>,
+) -> Vec<&'a ChaosFunction> {
+    cpp_migrate_rows(
+        functions,
+        locked_by,
+        layout_free_symbols,
+        CppMigrateSort::Name,
+    )
 }
 
 #[cfg(test)]
@@ -236,5 +280,40 @@ mod tests {
             rows.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
             vec!["tiny", "mid", "huge"]
         );
+    }
+
+    #[test]
+    fn match_priority_cycle_has_no_cpp_mode() {
+        let mut m = PriorityMode::Nearly;
+        let mut seen = vec![m];
+        for _ in 0..4 {
+            m = m.cycle();
+            seen.push(m);
+        }
+        assert!(seen.iter().all(|x| {
+            matches!(
+                x,
+                PriorityMode::Nearly
+                    | PriorityMode::Scaffolded
+                    | PriorityMode::Biggest
+                    | PriorityMode::Smallest
+            )
+        }));
+        assert_eq!(m, PriorityMode::Nearly); // period 4
+        assert_eq!(seen.len(), 5);
+    }
+
+    #[test]
+    fn cpp_migrate_rows_include_matched_layout_free() {
+        let mut a = fn_("_ZN4cstd6strlenEPKc", true, 20, None, None, None, None);
+        a.name = "_ZN4cstd6strlenEPKc".into();
+        let mut b = fn_("unrelated", true, 10, None, None, None, None);
+        b.name = "func_other".into();
+        let mut syms = HashSet::new();
+        syms.insert("_ZN4cstd6strlenEPKc".into());
+        let fns = [a, b];
+        let rows = cpp_migrate_rows(&fns, &HashMap::new(), &syms, CppMigrateSort::Name);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "_ZN4cstd6strlenEPKc");
     }
 }

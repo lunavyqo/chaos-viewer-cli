@@ -40,8 +40,9 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   worst/best by unmatched left, most functions, most bytes)
 - **Tools page (`5`)**: card catalog of typical decomp instruments (what each
   does / changes); ★ when found under project `local_repo`
-- Priority lists: nearly done, best scaffolded, biggest / smallest unmatched,
-  **C++ Phase 1** (layout-free SDK namespaces via `langmode_audit.py`)
+- Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
+- **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
+  `langmode_audit.py`) — Overview + Priorities both follow the mode
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,

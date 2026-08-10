@@ -31,8 +31,18 @@ namespace GX { void EndLoadTex() { /* body often unchanged */ } }
 - Goal: prove **audit → migrate → byte-verify** at the smallest blast radius.
 - Work list: `python3 tools/langmode_audit.py --list layout-free`
 
-Later phases (plain methods, dtors, shadow headers, ctors) stay in the plan; this
-CLI’s first-class priority mode is **Phase 1**.
+## Work mode (not a filter, not a 5th priority)
+
+C++ migrate is a **separate task mode** from matching:
+
+| | **Match** (default) | **C++ migrate** |
+|---|---|---|
+| Toggle | **`Shift+w`** | **`Shift+w`** |
+| Overview | modules/functions + match filter `m` | **only layout-free** candidates |
+| Priorities | Nearly / Scaffolded / Biggest / Smallest (`n`) | layout-free worklist; `n` = sort only |
+| Prompt template | `chaos-viewer` | auto `chaos-cpp-migrate` |
+
+Header shows `mode:MATCH` or `mode:CPP`.
 
 ## Built-in template: `chaos-cpp-migrate`
 
@@ -45,23 +55,21 @@ Prompt instructs the agent to:
 ### TUI
 
 1. Set **local_repo** to the decomp checkout (Projects · `r`).
-2. Priorities · press **`n`** until **C++ Phase 1 (layout-free)**.
-   - Loads symbols via `langmode_audit.py --list layout-free`.
-   - Switches the prompt template to `chaos-cpp-migrate`.
-3. **`b`** batch targets · Prompt page · **`g`** launch agent.
-4. Or press **`t`** on Prompt until `chaos-cpp-migrate` without using Priorities.
+2. Press **`Shift+w`** → **C++ migrate**.
+3. Use **Overview** (modules of layout-free work) and/or **Priorities** (full list).
+4. **`b`** batch · Prompt · **`g`** launch.
 
 ### CLI
 
 ```bash
-# List Phase 1 candidates that appear in the atlas
+# List Phase 1 candidates that appear in the atlas (not a Match priority)
 export CHAOS_LOCAL_REPO=~/path/to/sm64ds-decomp
 chaos list --priority cpp-phase1 --limit 25
+# aliases: layout-free | cpp-migrate | phase1
 
 # Render migrate prompt for one atlas id
 chaos prompt --id 'arm9:0x…' --template chaos-cpp-migrate
 chaos prompt --id '…' --template chaos-cpp-migrate --cpp-phase phase1
-chaos prompt --id '…' --template chaos-cpp-migrate --cpp-phase general
 ```
 
 ## Tools (Tools page)
