@@ -91,7 +91,21 @@ chaos prompt --id '…' --no-drafts     # ignore stored near-miss C
 # Local tip C (sm64ds-shaped): set CHAOS_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
 chaos prompt --id '…' --no-ghidra     # ignore Ghidra scaffolds
 chaos prompt --id '…' --ghidra-dir PATH
+# One-off notes at the end (no new template; this process only — not saved):
+chaos prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
+chaos prompt --id '…' -A "…"          # short form; alias --quick-addition
 ```
+
+### Quick addition (no new template, nothing saved)
+
+Appends a `QUICK ADDITION` block after the stock/user prompt.
+
+| Where | How |
+|---|---|
+| **TUI (primary)** | Prompt page · press **`a`** · type note · **enter**. Empty + enter clears. **Session RAM only** — never written to config/disk. Gone when you quit. Title shows `add:on` / `add:off`. |
+| **CLI** | `chaos prompt --append "…"` / `-A` / `--quick-addition` for that one command. |
+
+Prefer this over inventing a full custom template for a short sticky note.
 
 Title shows the template name; `★` means it is the saved default.
 

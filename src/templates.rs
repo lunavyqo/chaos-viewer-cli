@@ -21,7 +21,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::claims::ClaimsSession;
-use crate::prompt::{build_builtin_prompt, PromptOptions};
+use crate::prompt::{append_quick_addition, build_builtin_prompt, PromptOptions};
 use crate::schema::{ChaosFunction, FunctionDetail, ProjectConfig};
 
 pub const BUILTIN_ID: &str = "chaos-viewer";
@@ -749,7 +749,7 @@ fn render_user_template(
     if !t.footer.trim().is_empty() {
         parts.push(expand_global(&t.footer, project, n, opts));
     }
-    parts.join("\n\n")
+    append_quick_addition(parts.join("\n\n"), opts)
 }
 
 fn expand_global(

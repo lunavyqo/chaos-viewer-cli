@@ -85,6 +85,10 @@ enum Commands {
         /// Directory of `0xXXXXXXXX.c` Ghidra dumps (default: `./ghidra_out` or `$CHAOS_GHIDRA_DIR`)
         #[arg(long)]
         ghidra_dir: Option<PathBuf>,
+        /// Append free text at the end of the rendered prompt (no new template;
+        /// this process only — not saved). TUI equivalent: Prompt key `a`.
+        #[arg(long = "append", short = 'A', visible_alias = "quick-addition")]
+        append: Option<String>,
     },
     /// List / manage prompt templates (~/.config/chaos/templates)
     Templates {
@@ -320,6 +324,7 @@ async fn main() -> Result<()> {
             no_drafts,
             no_ghidra,
             ghidra_dir,
+            append,
         } => {
             let (input, repo, branch) = resolve_atlas_args(&cli)?;
             let (db, source) = load_chaos_db(
@@ -342,6 +347,9 @@ async fn main() -> Result<()> {
             let ghidra_dir = ghidra_dir.or_else(default_ghidra_dir);
             let local_repo = default_local_repo();
             let store = TemplateStore::load();
+            let quick_addition = append
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             let opts = PromptOptions {
                 claims_session: ClaimsSession::from_env(),
                 include_near_miss_draft: !no_drafts,
@@ -351,6 +359,7 @@ async fn main() -> Result<()> {
                 provenance_model: Some(store.provenance_model().to_string()),
                 provenance_reasoning: Some(store.provenance_reasoning().to_string()),
                 provenance_harness: Some(store.provenance_harness().to_string()),
+                quick_addition,
             };
             let tid = template
                 .as_deref()
