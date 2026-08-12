@@ -1006,12 +1006,21 @@ reviewed the default branch / remote tip."
         "  1. Open and read CLAIMS.md (repo root). Note active rows.".into(),
         format!(
             "  2. For {each}: if someone else already has an active claim on that \
-module/addr range, SKIP it (do not match over their claim)."
+module/addr range, SKIP it (do not match over their claim). \
+Rows whose Who is \"{handle}\" or \"{handle} (…)\" / \"{handle}/…\" are YOUR locks \
+(same GitHub login) — treat them as yours (renew / done / release). Do not skip them."
         ),
         format!("  3. Claim your work under handle \"{handle}\" BEFORE the first edit:"),
+        format!(
+            "     Who/handle MUST be exactly \"{handle}\" (the operator GitHub login). \
+Do NOT write \"{handle} (Grok)\", \"{handle} (Claude)\", \"{handle}/agent\", or any \
+model/harness suffix. Those decorations make the lock look like someone else and \
+then nothing releases it."
+        ),
         "     a) Prefer the live claims API when a key is provided below (try-lock).".into(),
         "     b) Always keep CLAIMS.md honest: add/update a table row for your \
-range/function(s) — Range, Who, date, status=active — even if the API also holds a lock."
+range/function(s) — Range, Who, date, status=active — even if the API also holds a lock. \
+Who = the exact handle above, nothing else."
             .into(),
         "     c) If tools/claims.py exists and you have CLAIMS_API_KEY / claims_key.txt, \
 you may use: python tools/claims.py lock --module … --start 0x… --end 0x…"
@@ -1383,6 +1392,9 @@ mod tests {
         assert!(text.contains("REQUIRED — CLAIMS"));
         assert!(text.contains("CLAIMS.md"));
         assert!(text.contains("BEFORE matching"));
+        assert!(text.contains("MUST be exactly"));
+        assert!(text.contains("Do NOT write"));
+        assert!(text.contains("(Grok)"));
         assert!(text.contains("Do NOT unclaim") || text.contains("do NOT unclaim"));
         assert!(text.contains("BYTE-IDENTICAL MATCH"));
         assert!(text.contains("REQUIRED — PERMUTER"));

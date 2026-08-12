@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Claims handle is the GitHub login** — stock prompt forbids decorating Who
+  as `lunavyqo (Grok)` / `(Claude)` / `/agent`. API + CLAIMS.md must use the
+  exact session GitHub handle. `lock_is_mine` also treats `handle (Grok)` as
+  yours so leftover decorated rows batch/release instead of looking like a
+  stranger.
+
 - **Priorities detail pane missing** — Priorities only showed the ranked list;
   the same Overview detail strip (disasm, drafts, attempt tree, batch footer)
   now sits under the list. j/k loads module details; pgup/pgdn / [ ] scroll.
