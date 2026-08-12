@@ -248,7 +248,13 @@ impl AttemptLog {
 
 /// Whether a claims lock handle is "mine" for the signed-in session.
 ///
-/// Matches exact handle, or locks like `lunavyqo/claude-sm64ds` when session is `lunavyqo`.
+/// Matches:
+/// - exact handle (`lunavyqo`)
+/// - slash agent suffix (`lunavyqo/claude`, `lunavyqo/grok`)
+/// - parenthetical decoration (`lunavyqo (Grok)`, `lunavyqo (Claude-assisted)`)
+///
+/// Agents often write CLAIMS.md Who as `github (Grok)` instead of the GitHub
+/// login. Those are still the operator's locks.
 pub fn lock_is_mine(lock_handle: &str, my_handle: Option<&str>) -> bool {
     let Some(me) = my_handle.map(str::trim).filter(|s| !s.is_empty()) else {
         return false;
@@ -260,10 +266,14 @@ pub fn lock_is_mine(lock_handle: &str, my_handle: Option<&str>) -> bool {
     if lock.eq_ignore_ascii_case(me) {
         return true;
     }
-    // prefix handle/agent
-    let prefix = format!("{me}/");
-    lock.to_ascii_lowercase()
-        .starts_with(&prefix.to_ascii_lowercase())
+    let lock_lc = lock.to_ascii_lowercase();
+    let me_lc = me.to_ascii_lowercase();
+    if lock_lc.starts_with(&format!("{me_lc}/")) || lock_lc.starts_with(&format!("{me_lc} (")) {
+        return true;
+    }
+    // First token before space / slash / open-paren.
+    let first = lock_lc.split([' ', '/', '(', '[']).next().unwrap_or("");
+    first == me_lc
 }
 
 #[cfg(test)]
@@ -274,9 +284,13 @@ mod tests {
     fn lock_is_mine_exact_and_prefix() {
         assert!(lock_is_mine("lunavyqo", Some("lunavyqo")));
         assert!(lock_is_mine("lunavyqo/claude", Some("lunavyqo")));
+        assert!(lock_is_mine("lunavyqo (Grok)", Some("lunavyqo")));
+        assert!(lock_is_mine("lunavyqo (Claude-assisted)", Some("lunavyqo")));
+        assert!(lock_is_mine("LUNAVYQO (Grok)", Some("lunavyqo")));
         assert!(!lock_is_mine("andrewboudreau", Some("lunavyqo")));
         assert!(!lock_is_mine("lunavyqo", None));
         assert!(!lock_is_mine("notlunavyqo", Some("lunavyqo")));
+        assert!(!lock_is_mine("lunavyqo-imposter", Some("lunavyqo")));
     }
 
     #[test]
