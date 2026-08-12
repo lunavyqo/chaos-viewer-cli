@@ -906,16 +906,24 @@ impl App {
                     action: "scroll",
                 },
                 KeyHint {
+                    key: "m",
+                    action: "model",
+                },
+                KeyHint {
+                    key: "y",
+                    action: "thinking",
+                },
+                KeyHint {
+                    key: "w",
+                    action: "harness",
+                },
+                KeyHint {
                     key: "a",
                     action: "add note",
                 },
                 KeyHint {
                     key: "t",
                     action: "template",
-                },
-                KeyHint {
-                    key: "m",
-                    action: "model",
                 },
                 KeyHint {
                     key: "d/h",
@@ -5341,12 +5349,12 @@ chaos projects local-repo <id> /path/to/decomp \
             )
         } else {
             let add_bit = if self.prompt_quick_addition.trim().is_empty() {
-                "add:off"
+                "note:off"
             } else {
-                "add:on"
+                "note:on"
             };
             format!(
-                " Prompt  ·  {}  ·  batch {}  ·  {}/{}  {}  ·  drafts:{}  Ghidra:{}  ·  {add_bit}  ·  a note · ,/. · + · g · c ",
+                " Prompt  ·  {}  ·  batch {}  ·  model:{}  think:{}  harness:{}  ·  drafts:{}  Ghidra:{}  ·  {add_bit} (a)  ·  m/y/w  ·  g · c ",
                 self.prompt_template_label(),
                 self.batch_summary(),
                 self.template_store.provenance_model(),

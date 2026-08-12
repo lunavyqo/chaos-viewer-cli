@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Prompt chrome: thinking / note labels** — title shows `think:` and `note:on/off`
+  (was easy to miss as a bare `high` and `add:off`). Footer lists **`y`** thinking
+  and **`w`** harness next to **`m`** model.
+
 - **Claims handle is the GitHub login** — stock prompt forbids decorating Who
   as `lunavyqo (Grok)` / `(Claude)` / `/agent`. API + CLAIMS.md must use the
   exact session GitHub handle. `lock_is_mine` also treats `handle (Grok)` as
