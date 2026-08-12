@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Prompt model picker: Grok 4.6** — slug `grok-4.6` in the fixed MATCH_RESULT
+  model list (Prompt **`m`**).
+
 - **Prompt quick addition** — append free text to the end of a rendered prompt
   without a new template and **without saving anywhere**. **TUI:** Prompt **`a`**
   edits a session-only note (enter apply, empty clears; gone on quit). **CLI:**
