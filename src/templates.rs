@@ -75,6 +75,11 @@ pub struct UserConfig {
     /// Fallback local decomp path when the active project has no `local_repo`.
     #[serde(default)]
     pub grok_default_repo: Option<String>,
+    /// When true (default), each agent launch gets a fresh `git worktree` under
+    /// `$TMPDIR/chaos-agent-*` so parallel mass-batcher windows do not share one
+    /// checkout / branch. Override with env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+    #[serde(default = "default_true")]
+    pub agent_isolate_worktrees: bool,
     /// External terminal host: `auto` | `terminal` | `iterm` | `linux` | `windows`.
     #[serde(default)]
     pub grok_terminal: Option<String>,
@@ -204,6 +209,10 @@ fn default_provenance_reasoning() -> String {
 
 fn default_provenance_harness() -> String {
     "grok-build".into()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Index of `slug` in [`PROVENANCE_MODELS`], if any.

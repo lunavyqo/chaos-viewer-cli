@@ -3166,16 +3166,21 @@ Add functions with b on Overview or Priorities \
             return;
         }
 
+        let iso = if repo.contains("chaos-agent-") {
+            " · isolated worktree"
+        } else {
+            ""
+        };
         if multi {
             self.status = format!(
-                "{} · opened {opened}/{} windows via {last_terminal} · {total_fn} fn total · cwd {repo} \
+                "{} · opened {opened}/{} windows via {last_terminal} · {total_fn} fn total · cwd {repo}{iso} \
 · handoff last-agent-prompt-batchN.md",
                 agent.label(),
                 non_empty.len(),
             );
         } else {
             self.status = format!(
-                "{} opened via {last_terminal} · {total_fn} fn · cwd {repo} · look for a NEW Terminal window \
+                "{} opened via {last_terminal} · {total_fn} fn · cwd {repo}{iso} · look for a NEW Terminal window \
 (or: open ~/.config/chaos/last-agent-run.command)",
                 agent.label(),
             );

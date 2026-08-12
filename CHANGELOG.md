@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Isolated agent worktrees** — each **`g`** / mass-batcher launch creates a
+  fresh `git worktree` under `$TMPDIR/chaos-agent-*` from `local_repo` so parallel
+  agents do not share one checkout or stomp branches. Prompt preamble names the
+  worktree as LOCAL DECOMP REPOSITORY and the primary clone as reference-only.
+  Symlinks `extracted/` and `build/` from primary when present. Disable with
+  `agent_isolate_worktrees = false` in `config.toml` or env
+  `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+
 - **Prompt model picker: Grok 4.6** — slug `grok-4.6` in the fixed MATCH_RESULT
   model list (Prompt **`m`**).
 
