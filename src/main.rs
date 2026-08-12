@@ -4,10 +4,12 @@ use anyhow::{bail, Context, Result};
 use chaos_viewer_cli::claims::{load_claims, merge_locked_map, ClaimsClient, ClaimsSession};
 use chaos_viewer_cli::clipboard::copy_text;
 use chaos_viewer_cli::conventions::Convention;
+use chaos_viewer_cli::cpp_migrate::{CppMigratePhase, CPP_MIGRATE_ID};
+use chaos_viewer_cli::langmode::phase1_symbol_set;
 use chaos_viewer_cli::load::{
     details_base_from_source, load_chaos_db, load_function_detail, DetailCache,
 };
-use chaos_viewer_cli::prioritize::{priority_rows, PriorityMode};
+use chaos_viewer_cli::prioritize::{priority_rows, priority_rows_cpp_phase1, PriorityMode};
 use chaos_viewer_cli::projects::{ProjectProfile, ProjectStore};
 use chaos_viewer_cli::prompt::PromptOptions;
 use chaos_viewer_cli::schema::format_pct;
@@ -56,7 +58,8 @@ enum Commands {
     Stats,
     /// List functions (optionally by priority mode)
     List {
-        /// nearly | scaffolded | biggest | smallest (default: all unmatched sample)
+        /// nearly | scaffolded | biggest | smallest (Match priorities)
+        /// or cpp-phase1 / layout-free (C++ migrate worklist; needs local_repo)
         #[arg(long)]
         priority: Option<String>,
         #[arg(long, default_value_t = 25)]
@@ -89,6 +92,9 @@ enum Commands {
         /// this process only — not saved). TUI equivalent: Prompt key `a`.
         #[arg(long = "append", short = 'A', visible_alias = "quick-addition")]
         append: Option<String>,
+        /// For template chaos-cpp-migrate: phase1 (default) | general
+        #[arg(long)]
+        cpp_phase: Option<String>,
     },
     /// List / manage prompt templates (~/.config/chaos/templates)
     Templates {
@@ -304,11 +310,28 @@ async fn main() -> Result<()> {
             let locked = merge_locked_map(&db.functions, &claims);
 
             if let Some(p) = priority {
-                let mode = PriorityMode::parse(&p)
-                    .with_context(|| format!("unknown priority mode: {p}"))?;
-                let rows = priority_rows(&db.functions, &locked, mode);
-                for f in rows.into_iter().take(limit) {
-                    print_fn_line(f, &locked);
+                let pl = p.to_ascii_lowercase();
+                // C++ migrate worklist is a separate task (not a Match priority).
+                if matches!(
+                    pl.as_str(),
+                    "cpp-phase1" | "phase1" | "layout-free" | "cpp1" | "sdk" | "cpp-migrate"
+                ) {
+                    let repo = default_local_repo().with_context(|| {
+                        "cpp-phase1 / layout-free needs a local decomp \
+(CHAOS_LOCAL_REPO or cwd with tools/langmode_audit.py)"
+                    })?;
+                    let syms = phase1_symbol_set(&repo)?;
+                    let rows = priority_rows_cpp_phase1(&db.functions, &locked, &syms);
+                    for f in rows.into_iter().take(limit) {
+                        print_fn_line(f, &locked);
+                    }
+                } else {
+                    let mode = PriorityMode::parse(&p)
+                        .with_context(|| format!("unknown priority mode: {p}"))?;
+                    let rows = priority_rows(&db.functions, &locked, mode);
+                    for f in rows.into_iter().take(limit) {
+                        print_fn_line(f, &locked);
+                    }
                 }
             } else {
                 for f in db.functions.iter().filter(|f| !f.matched).take(limit) {
@@ -325,6 +348,7 @@ async fn main() -> Result<()> {
             no_ghidra,
             ghidra_dir,
             append,
+            cpp_phase,
         } => {
             let (input, repo, branch) = resolve_atlas_args(&cli)?;
             let (db, source) = load_chaos_db(
@@ -347,6 +371,20 @@ async fn main() -> Result<()> {
             let ghidra_dir = ghidra_dir.or_else(default_ghidra_dir);
             let local_repo = default_local_repo();
             let store = TemplateStore::load();
+            let tid = template
+                .as_deref()
+                .unwrap_or_else(|| store.default_id())
+                .to_string();
+            let cpp_migrate_phase = if tid == CPP_MIGRATE_ID {
+                Some(
+                    cpp_phase
+                        .as_deref()
+                        .and_then(CppMigratePhase::parse)
+                        .unwrap_or(CppMigratePhase::Phase1SdkNamespaces),
+                )
+            } else {
+                None
+            };
             let quick_addition = append
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty());
@@ -360,11 +398,8 @@ async fn main() -> Result<()> {
                 provenance_reasoning: Some(store.provenance_reasoning().to_string()),
                 provenance_harness: Some(store.provenance_harness().to_string()),
                 quick_addition,
+                cpp_migrate_phase,
             };
-            let tid = template
-                .as_deref()
-                .unwrap_or_else(|| store.default_id())
-                .to_string();
             let text = store
                 .render(&tid, &project, &[(fn_, detail)], &opts)
                 .with_context(|| format!("render template '{tid}'"))?;

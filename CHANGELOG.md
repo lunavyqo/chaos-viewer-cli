@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **C++ migrate work mode** — separate task from matching (**`Shift+w`** toggles
+  Match ↔ C++ migrate). Overview + Priorities both show **layout-free** Phase 1
+  candidates only (not mixed into the four Match priorities). Built-in template
+  `chaos-cpp-migrate` (review runbook, idiomatic readable C++, byte-match).
+  CLI: `chaos list --priority cpp-phase1` (alias of layout-free worklist).
+  Docs: [`docs/cpp-migrate.md`](docs/cpp-migrate.md).
+
 - **Isolated agent worktrees** — each **`g`** / mass-batcher launch creates a
   fresh `git worktree` under `$TMPDIR/chaos-agent-*` from `local_repo` so parallel
   agents do not share one checkout or stomp branches. Prompt preamble names the
