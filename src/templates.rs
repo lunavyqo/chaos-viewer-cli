@@ -103,6 +103,10 @@ pub const PROVENANCE_MODELS: &[ProvenanceModel] = &[
         label: "Grok 4.5",
     },
     ProvenanceModel {
+        slug: "grok-4.6",
+        label: "Grok 4.6",
+    },
+    ProvenanceModel {
         slug: "composer-2.5",
         label: "Composer 2.5",
     },
@@ -1106,7 +1110,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::env::set_var("CHAOS_HOME", dir.path());
         let mut store = TemplateStore::load();
-        assert_eq!(PROVENANCE_MODELS.len(), 20);
+        assert_eq!(PROVENANCE_MODELS.len(), 21);
         assert_eq!(store.provenance_model(), "grok-4.5");
         assert_eq!(store.provenance_model_label(), "Grok 4.5");
         assert_eq!(store.provenance_reasoning(), "high");
