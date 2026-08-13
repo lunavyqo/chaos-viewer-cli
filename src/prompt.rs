@@ -992,9 +992,9 @@ fn draft_policy_block(opts: &PromptOptions) -> String {
         "Near-miss / NONMATCHING: NOT included + YOU MUST NOT USE (forbidden on disk too)"
     };
     let decomp_line = if opts.include_ghidra_draft {
-        "Decompiler (Hex-Rays / Ghidra / IDA MCP): INCLUDE + YOU MUST USE (allowed)"
+        "Decompiler (Hex-Rays C / Ghidra C): INCLUDE + YOU MUST USE (allowed)"
     } else {
-        "Decompiler (Hex-Rays / Ghidra / IDA MCP): OFF + YOU MUST NOT USE"
+        "Decompiler (Hex-Rays C / Ghidra C): OFF + YOU MUST NOT USE"
     };
     let mut lines = vec![
         "======================================================================".into(),
@@ -1024,14 +1024,17 @@ src/** NONMATCHING, scratch/, or similar tips — even if the repo has them."
     if opts.include_ghidra_draft {
         lines.push("DECOMPILER ON (two ways — use both when you can):".into());
         lines.push(
-            "  A) LIVE IDA / HEX-RAYS MCP (REQUIRED when the session has \
-idb_list / idb_open / decompile):"
+            "  A) LIVE HEX-RAYS C (same job as Ghidra — REQUIRED when MCP has \
+decompile). IDA is only the host that opens the binary (idb_open). \
+The product you must use is Hex-Rays C from decompile(), NOT IDA \
+disassembly. Do NOT call MCP disasm as a substitute — TARGET DISASSEMBLY \
+is already in this prompt."
                 .into(),
         );
         lines.push(
-            "     idb_list() empty is NORMAL. idalib-mcp starts with no database. \
-That is NOT \"IDA unused\" and NOT a reason to skip. Stopping after an empty \
-list without idb_open + decompile is a failed step."
+            "     idb_list() empty is NORMAL. The host starts with no database. \
+That is NOT a reason to skip Hex-Rays. Stopping after an empty list \
+without idb_open + decompile is a failed step."
                 .into(),
         );
         lines.push("     Required sequence for EACH function in this prompt:".into());
@@ -1052,15 +1055,15 @@ extracted/arm9_dec.bin (base 0x02004000). Never idb_open a raw overlay \
         );
         lines.push(
             "       3. decompile(FUNCTION ROM addr, database=<session id from \
-idb_open or idb_list>). Paths and filenames are NOT valid as database=. \
-Every later IDA call needs that same database= id. If warmup imagebase \
+idb_open or idb_list>) — this IS Hex-Rays C (use it like a Ghidra \
+scaffold). Paths are NOT valid as database=. If warmup imagebase \
 is 0x0: delete any sibling *.bin.i64 (poisoned raw-bin IDB), open the \
 .elf instead, and only then fall back to decompile(file_offset)."
                 .into(),
         );
         lines.push(
-            "       4. Treat Hex-Rays C as a scaffold only — REWRITE until verify \
-MATCH. Never bank decompiler C as-is."
+            "       4. Treat that Hex-Rays C as a scaffold only — REWRITE until \
+verify MATCH. Never bank decompiler C as-is. Do not grind on IDA listing."
                 .into(),
         );
         lines.push(
@@ -1071,8 +1074,9 @@ Dumps do not replace step A when MCP tools exist."
         );
     } else {
         lines.push(
-            "DECOMPILER OFF: No Hex-Rays/Ghidra C is pasted. Do NOT call IDA MCP \
-decompile/disasm, and do NOT open hexrays_out/ or ghidra_out/ — even if present."
+            "DECOMPILER OFF: No Hex-Rays/Ghidra C is pasted. Do NOT call \
+decompile (Hex-Rays). Do NOT call MCP disasm as a stand-in. Do NOT open \
+hexrays_out/ or ghidra_out/ — even if present."
                 .into(),
         );
     }
@@ -1121,14 +1125,15 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
         ""
     };
     format!(
-        "IDA MCP FOR THIS FUNCTION (required if those tools exist):\n\
+        "HEX-RAYS FOR THIS FUNCTION (decompile = Hex-Rays C; IDA only opens the file):\n\
          idb_list empty is NORMAL — then you MUST idb_open, then decompile.\n\
+         Do NOT use MCP disasm — that is IDA listing, not Hex-Rays C.\n\
          module={module}  addr={addr_plain} (also {addr_pad})\n\
          {loc_line}\n\
          {open_line}\n\
          {raw_warn}\
          preferred_session_id={module}\n\
-         then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)\n\
+         then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)  ← Hex-Rays C\n\
          Do not pass a file path as database=.\n\
          Do NOT write IDA / Hex-Rays / MCP / decompiler into MATCH_RESULT.note or other results.",
         module = fn_.module,
@@ -1235,7 +1240,7 @@ src/** NONMATCHING, scratch/, or other near-miss tips for this function even if 
         lines.push(String::new());
         lines.push(
             "HEX-RAYS DECOMPILER DRAFT — INCLUDED BELOW. USE IT for structure/types/callees \
-only (approximate — NOT a match). Still run the LIVE IDA sequence (idb_open if \
+only (approximate — NOT a match). Still run live Hex-Rays decompile (idb_open if \
 idb_list is empty, then decompile) when those tools exist — live C is fresher. \
 REWRITE until verify MATCH."
                 .into(),
@@ -1277,7 +1282,7 @@ You may open local ghidra_out/0x….c for this addr if it exists; else ignore Gh
     } else {
         lines.push(
             "DECOMPILER: DO NOT USE — no Hex-Rays/Ghidra C below. Do NOT open hexrays_out/ \
-or ghidra_out/ or call IDA MCP decompile for this function."
+or ghidra_out/ or call decompile for this function."
                 .into(),
         );
     }
@@ -1614,11 +1619,12 @@ mod tests {
         ));
         assert!(text.contains("HEX-RAYS DECOMPILER DRAFT"));
         assert!(text.contains("int hx(void)"));
-        assert!(text.contains("LIVE IDA / HEX-RAYS MCP"));
+        assert!(text.contains("LIVE HEX-RAYS C"));
+        assert!(text.contains("NOT IDA disassembly"));
         assert!(text.contains("idb_list() empty is NORMAL"));
         assert!(text.contains("Stopping after an empty"));
         assert!(text.contains("database=<session id"));
-        assert!(text.contains("IDA MCP FOR THIS FUNCTION"));
+        assert!(text.contains("HEX-RAYS FOR THIS FUNCTION"));
         assert!(text.contains("extracted/arm9_dec.bin"));
         assert!(text.contains("Do NOT write IDA / Hex-Rays / MCP"));
         assert!(text.contains("Results stay tool-silent"));
@@ -1630,8 +1636,9 @@ mod tests {
         };
         let text_off = build_builtin_prompt(&project, &[(fn_, None)], &off);
         assert!(!text_off.contains("HEX-RAYS DECOMPILER DRAFT"));
-        assert!(!text_off.contains("IDA MCP FOR THIS FUNCTION"));
-        assert!(text_off.contains("Do NOT call IDA MCP"));
+        assert!(!text_off.contains("HEX-RAYS FOR THIS FUNCTION"));
+        assert!(text_off.contains("Do NOT call"));
+        assert!(text_off.contains("decompile (Hex-Rays)"));
     }
 
     #[test]
