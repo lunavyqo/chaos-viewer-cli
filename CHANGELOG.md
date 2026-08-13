@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Prompt title says `decompiler:on/off`** — **`h`** already covers Hex-Rays
+  dumps, Ghidra dumps, and IDA MCP; the chrome no longer labels that toggle
+  `Ghidra:`.
+
 - **Claims handle is the GitHub login** — stock prompt forbids decorating Who
   as `lunavyqo (Grok)` / `(Claude)` / `/agent`. API + CLAIMS.md must use the
   exact session GitHub handle. `lock_is_mine` also treats `handle (Grok)` as

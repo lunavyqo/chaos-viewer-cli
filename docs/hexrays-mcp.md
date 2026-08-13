@@ -64,6 +64,6 @@ is enough. Do not commit dumps as matches.
 ## Chaos controls
 
 - Prompt **`h`**: decompiler ON/OFF (Hex-Rays dump + Ghidra + IDA MCP decompile)
-- Title still says `Ghidra:on/off` for that toggle (same key)
+- Title shows `decompiler:on/off` for that toggle (same key)
 
 See also [`prompt-templates.md`](prompt-templates.md) and [`ecosystem.md`](ecosystem.md).
