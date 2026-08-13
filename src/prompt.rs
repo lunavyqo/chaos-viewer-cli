@@ -1301,7 +1301,9 @@ mod tests {
             ..Default::default()
         };
         let text = build_builtin_prompt(&project, &[(fn_.clone(), None)], &opts);
-        assert!(is_hexrays_scaffold_text("/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n"));
+        assert!(is_hexrays_scaffold_text(
+            "/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n"
+        ));
         assert!(text.contains("HEX-RAYS DECOMPILER DRAFT"));
         assert!(text.contains("int hx(void)"));
         assert!(text.contains("LIVE IDA / HEX-RAYS MCP"));
