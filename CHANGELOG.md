@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Stock prompt: draft PRs, two tracks** — every new PR must be a draft
+  (`gh pr create --draft`). Reuse stays, but **per track**: `match:` for
+  verified matches only, `wip:` for near-miss C and try/attempt logs. Do not
+  mix tracks or open a second PR on a track that already has one open.
+
 - **Notes stay silent about IDA** — `MATCH_RESULT.note`, log_attempt notes,
   PR text, and claim notes must not name IDA / Hex-Rays / MCP / decompiler.
   `usedGhidraDraft` already records that source.
@@ -92,10 +97,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes, review, and work from that tree; assume all local files are stale
   until pulled and reviewed (claims “before matching” step 0, footer, and
   finish checklist).
-
-- **Stock prompt: reuse open PRs** — if an unmerged PR already exists from the
-  same author/name, agents must update that PR (resolve conflicts) instead of
-  opening another.
 
 - **Experimental tracking is now default** — stock `chaos-viewer` prompt includes
   MATCH_RESULT / attempt tree / `matchProvenance` (formerly only
