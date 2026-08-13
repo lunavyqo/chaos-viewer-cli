@@ -38,10 +38,18 @@ grok mcp doctor ida
 Chaos **`g`** starts `grok`, which reads `~/.grok/config.toml`, so those tools
 show up in the match session.
 
-Typical agent calls:
+Typical agent calls (stock prompt now spells this out):
 
-1. `idb_open` on `extracted/arm9_dec.bin` or the overlay bin  
-2. `decompile` the function **virtual address** from the prompt  
+`idb_list()` **empty is normal**. idalib-mcp starts with no database. That is
+not a reason to skip.
+
+1. `idb_list()` — reuse a session if this module is already open  
+2. If empty: `idb_open` the module binary (absolute path under the decomp
+   repo). `preferred_session_id` = atlas module name (`arm9`, `ov001`, …)  
+   - arm9 → `extracted/arm9_dec.bin` or `extracted/arm9.bin`  
+   - overlay → `extracted/overlay9_NNN.bin` / `ovNNN.bin`  
+3. `decompile(addr, database=<session id from idb_open>)`  
+   Paths are **not** valid as `database=`. Every later IDA call needs that id.
 
 Load **ARM little-endian**. sm64ds ARM9 image base is often **`0x02004000`**.
 
