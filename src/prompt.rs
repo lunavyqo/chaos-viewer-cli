@@ -870,8 +870,9 @@ BEFORE YOU FINISH
     stamp_provenance when present.
 11. PRs: always **draft**, two tracks (see PR POLICY below). PR author = `author`.
     MATCH (`match:` title) = byte-identical src/ only. PROGRESS (`wip:` title) =
-    near-miss C + try/attempt logs only. Reuse the open draft PR on that track;
-    never mix tracks; never open a second PR on a track that already has one open.
+    near-miss C + try/attempt logs only. Reuse only an existing **draft** on
+    that track. Never push to a ready/non-draft PR. If the only PR on a track
+    is ready (not draft), open a **new draft** — do not add to the ready one.
 12. Before / while working: pull the latest changes, review, and work from there.
     Assume all local files are stale until you have pulled and reviewed.
 13. Claims + cleanup (same as default footer — still required here):
@@ -908,21 +909,28 @@ fn pr_policy_block(author: &str, github_target: &str) -> String {
 ready-for-review unless the operator asks.\n\
          Fork if needed and open against the default branch{github_target}.\n\
          \n\
+         Reuse is DRAFT-ONLY. A ready / non-draft PR (GitHub \"Open\", isDraft=false) \
+is sealed — do NOT push, add commits, or pile more matches/logs onto it, even if \
+it is still unmerged. Check `isDraft` / `gh pr view --json isDraft`.\n\
+         \n\
          1) MATCH track — only verified byte-identical matches (banked src/ C). \
 Title MUST start with `match:` (note compiler pin + function address). \
-Reuse: if you already have an OPEN (unmerged) draft PR titled `match:`* from \
-this author/name (\"{author}\" / your fork), do NOT open another match PR. \
-Push onto that branch, add the new match(es), resolve conflicts with the \
-default branch.\n\
+Reuse: if you already have an unmerged **draft** PR titled `match:`* from \
+this author/name (\"{author}\" / your fork), do NOT open another match draft. \
+Push onto that draft branch, add the new match(es), resolve conflicts with the \
+default branch. If the only `match:` PR is ready (not draft), open a **new \
+draft** — do not add to the ready PR.\n\
          \n\
          2) PROGRESS track — near-miss C, NONMATCHING, nearmiss/db.jsonl, \
 match_attempts.jsonl / try logs (no MATCH src/). Title MUST start with `wip:`. \
-Reuse: if you already have an OPEN (unmerged) draft PR titled `wip:`* from this \
-author/fork, do NOT open another progress PR. Push tips/logs onto that branch.\n\
+Reuse: if you already have an unmerged **draft** PR titled `wip:`* from this \
+author/fork, do NOT open another progress draft. Push tips/logs onto that draft \
+branch. If the only `wip:` PR is ready (not draft), open a **new draft** — do \
+not add to the ready PR.\n\
          \n\
          Never put a match on a `wip:` PR. Never put try logs or near-misses on a \
-`match:` PR. New PR only when that track has no open PR yet. PR author should \
-match `author`. Land progress (`wip:`) even when this session did not MATCH."
+`match:` PR. Never add to a ready PR. PR author should match `author`. Land \
+progress (`wip:`) even when this session did not MATCH."
     )
 }
 
@@ -1988,8 +1996,10 @@ mod tests {
         assert!(text.contains("Matched means byte-identical"));
         assert!(text.contains("PR POLICY"));
         assert!(text.contains("gh pr create --draft"));
-        assert!(text.contains("do NOT open another match PR"));
-        assert!(text.contains("do NOT open another progress PR"));
+        assert!(text.contains("do NOT open another match draft"));
+        assert!(text.contains("do NOT open another progress draft"));
+        assert!(text.contains("Reuse is DRAFT-ONLY"));
+        assert!(text.contains("Never add to a ready PR"));
         assert!(text.contains("Title MUST start with `match:`"));
         assert!(text.contains("Title MUST start with `wip:`"));
         assert!(text.contains("Pull the latest changes, review, and work from there"));
