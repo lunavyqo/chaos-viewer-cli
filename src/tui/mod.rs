@@ -508,7 +508,7 @@ struct App {
     prompt_template_id: String,
     /// Attach stored near-miss / NONMATCHING C drafts to prompts (from details).
     include_near_miss_draft: bool,
-    /// Attach Ghidra decompiler C to prompts when available (local ghidra_out / detail).
+    /// Attach decompiler C (Hex-Rays dump / Ghidra dump / IDA MCP) when on.
     include_ghidra_draft: bool,
     /// Session-only text appended to prompts (Prompt **`a`**). Never written to disk.
     prompt_quick_addition: String,
@@ -4117,7 +4117,8 @@ chaos projects local-repo <id> /path/to/decomp \
                 self.status = if self.include_near_miss_draft {
                     "Near-miss drafts ON · stored NONMATCHING C included when present".into()
                 } else {
-                    "Near-miss drafts OFF · matching from disasm (and Ghidra if h on) only".into()
+                    "Near-miss drafts OFF · matching from disasm (and decompiler if h on) only"
+                        .into()
                 };
             }
             KeyCode::Char('h') if self.screen == Screen::Prompt => {
@@ -5374,7 +5375,7 @@ chaos projects local-repo <id> /path/to/decomp \
                 "add:on"
             };
             format!(
-                " Prompt  ·  {}  ·  batch {}  ·  {}/{}  {}  ·  drafts:{}  Ghidra:{}  ·  {add_bit}  ·  a note · ,/. · + · g · c ",
+                " Prompt  ·  {}  ·  batch {}  ·  {}/{}  {}  ·  drafts:{}  decompiler:{}  ·  {add_bit}  ·  a note · ,/. · + · g · c ",
                 self.prompt_template_label(),
                 self.batch_summary(),
                 self.template_store.provenance_model(),

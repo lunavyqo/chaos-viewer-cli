@@ -46,7 +46,7 @@ On the **Prompt** page (`4`):
 | `g` | Launch the **default** coding agent in a new terminal (chaos stays open) |
 | `Shift+g` | **Agent picker**: Grok / Codex / Claude / Antigravity · enter launch · **`d`** set default |
 | `d` | Toggle **stored near-miss drafts** (details `draft` and/or local `nearmiss/db.jsonl`) — off = ignore them |
-| `h` | Toggle **Ghidra C draft** (from `local_repo/ghidra_out` or detail draft) |
+| `h` | Toggle **decompiler** (Hex-Rays dump, Ghidra dump, live IDA MCP) |
 
 ### Provenance pickers (MATCH_RESULT)
 
@@ -85,8 +85,8 @@ template manually.
 non-empty fields when present. Update that JSON (or regenerate the atlas) when
 the decomp changes its matching pin.
 
-**Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally Ghidra off
-(`h`), so the prompt is disasm + verify only.
+**Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally decompiler
+off (`h`), so the prompt is disasm + verify only.
 
 Decompiler scaffolds: Hex-Rays dumps in `hexrays_out/` (preferred) and/or Ghidra
 `ghidra_out/` (see [`hexrays-mcp.md`](hexrays-mcp.md)). Live IDA MCP is better

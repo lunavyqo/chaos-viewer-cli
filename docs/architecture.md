@@ -196,7 +196,7 @@ grouped by **where they live** and **how often you touch them**.
 | Knob | What |
 |------|------|
 | Batch of function ids | What the prompt is about |
-| Draft toggles `d` / `h` | Include near-miss C / Ghidra C |
+| Draft toggles `d` / `h` | Include near-miss C / decompiler C |
 | Search / match filter / module sort | Navigation |
 | Active template id | Until you Shift+t default |
 
