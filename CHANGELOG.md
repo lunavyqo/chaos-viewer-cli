@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **IDA MCP empty `idb_list` is not a skip** — stock prompts now say that
+  an empty list is normal, then **require** `idb_open` on the module bin
+  and `decompile(addr, database=<session id>)`. Agents were connecting MCP
+  and stopping without opening the overlay.
+
 - **Prompt title says `decompiler:on/off`** — **`h`** already covers Hex-Rays
   dumps, Ghidra dumps, and IDA MCP; the chrome no longer labels that toggle
   `Ghidra:`.

@@ -172,6 +172,51 @@ pub fn resolve_hexrays_draft(fn_: &ChaosFunction, opts: &PromptOptions) -> Optio
     load_decomp_dump_file(dir, fn_.addr)
 }
 
+/// Overlay index from atlas module names (`ov001`, `ov29`, `overlay9_3`, `ovl12`).
+pub fn overlay_index(module: &str) -> Option<u32> {
+    let m = module.trim().to_ascii_lowercase();
+    let rest = m
+        .strip_prefix("overlay9_")
+        .or_else(|| m.strip_prefix("overlay_"))
+        .or_else(|| m.strip_prefix("ovl"))
+        .or_else(|| m.strip_prefix("ov"))?;
+    rest.trim_start_matches('_').parse().ok()
+}
+
+/// Relative `extracted/` candidates for `idb_open` (first existing file wins).
+pub fn ida_bin_candidates(module: &str) -> Vec<String> {
+    let m = module.trim();
+    if m.eq_ignore_ascii_case("arm9") {
+        return vec!["extracted/arm9_dec.bin".into(), "extracted/arm9.bin".into()];
+    }
+    if m.eq_ignore_ascii_case("arm7") {
+        return vec!["extracted/arm7.bin".into()];
+    }
+    if let Some(n) = overlay_index(m) {
+        return vec![
+            format!("extracted/overlay9_{n:03}.bin"),
+            format!("extracted/overlay9_{n}.bin"),
+            format!("extracted/ov{n:03}.bin"),
+            format!("extracted/{m}.bin"),
+        ];
+    }
+    vec![
+        format!("extracted/{m}.bin"),
+        format!("extracted/{m}_dec.bin"),
+    ]
+}
+
+/// First existing candidate under `repo`, if any.
+pub fn resolve_ida_bin(repo: &Path, module: &str) -> Option<PathBuf> {
+    for rel in ida_bin_candidates(module) {
+        let p = repo.join(&rel);
+        if p.is_file() {
+            return Some(p.canonicalize().unwrap_or(p));
+        }
+    }
+    None
+}
+
 /// Load tip C from sm64ds-shaped `nearmiss/db.jsonl` under a decomp root.
 ///
 /// Record keys: `module`, `addr` (hex string), `c_source`, `divergences`.
@@ -797,16 +842,44 @@ src/** NONMATCHING, scratch/, or similar tips — even if the repo has them."
     if opts.include_ghidra_draft {
         lines.push("DECOMPILER ON (two ways — use both when you can):".into());
         lines.push(
-            "  A) LIVE IDA / HEX-RAYS MCP (preferred when the session has tools): \
-If MCP exposes decompile / disasm / idb_open, USE THEM interactively for THIS \
-function's address. Open the module binary if needed (extracted/arm9_dec.bin or \
-the overlay; ARM LE; arm9 image base is often 0x02004000). Treat Hex-Rays C as \
-a scaffold only — REWRITE until verify MATCH. Never bank decompiler C as-is."
+            "  A) LIVE IDA / HEX-RAYS MCP (REQUIRED when the session has \
+idb_list / idb_open / decompile):"
+                .into(),
+        );
+        lines.push(
+            "     idb_list() empty is NORMAL. idalib-mcp starts with no database. \
+That is NOT \"IDA unused\" and NOT a reason to skip. Stopping after an empty \
+list without idb_open + decompile is a failed step."
+                .into(),
+        );
+        lines.push("     Required sequence for EACH function in this prompt:".into());
+        lines.push(
+            "       1. idb_list() — if a session already covers this module, reuse it.".into(),
+        );
+        lines.push(
+            "       2. If empty or no session for this module: idb_open the module \
+binary (absolute path under LOCAL DECOMP REPOSITORY; extracted/ may be a \
+symlink). ARM little-endian. ARM9 image base is often 0x02004000. \
+preferred_session_id = the FUNCTION module name (arm9, ov001, …). \
+Candidates: arm9 → extracted/arm9_dec.bin or extracted/arm9.bin; \
+ovNNN → extracted/overlay9_NNN.bin / ovNNN.bin (search extracted/)."
+                .into(),
+        );
+        lines.push(
+            "       3. decompile(FUNCTION addr, database=<session id from \
+idb_open or idb_list>). Paths and filenames are NOT valid as database=. \
+Every later IDA call needs that same database= id."
+                .into(),
+        );
+        lines.push(
+            "       4. Treat Hex-Rays C as a scaffold only — REWRITE until verify \
+MATCH. Never bank decompiler C as-is."
                 .into(),
         );
         lines.push(
             "  B) DUMPED FILES: Prefer blocks marked \"HEX-RAYS … INCLUDED\" \
-(hexrays_out/) then \"GHIDRA … INCLUDED\" (ghidra_out/). Same rewrite rule."
+(hexrays_out/) then \"GHIDRA … INCLUDED\" (ghidra_out/). Same rewrite rule. \
+Dumps do not replace step A when MCP tools exist."
                 .into(),
         );
     } else {
@@ -824,6 +897,35 @@ MATCH_RESULT usedNearMissDraft / usedGhidraDraft must match what you actually us
             .into(),
     );
     lines.join("\n")
+}
+
+/// Per-function IDA MCP checklist (empty `idb_list` is expected).
+fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
+    let addr_plain = format!("0x{:x}", fn_.addr);
+    let addr_pad = format!("0x{:08x}", fn_.addr);
+    let cands = ida_bin_candidates(&fn_.module);
+    let found = opts
+        .local_repo
+        .as_ref()
+        .and_then(|repo| resolve_ida_bin(repo, &fn_.module));
+    let open_line = if let Some(p) = found {
+        format!("  idb_open THIS FILE: {}", p.display())
+    } else {
+        format!("  idb_open first existing: {}", cands.join(" · "))
+    };
+    format!(
+        "IDA MCP FOR THIS FUNCTION (required if those tools exist):\n\
+         idb_list empty is NORMAL — then you MUST idb_open, then decompile.\n\
+         module={module}  addr={addr_plain} (also {addr_pad})\n\
+         {open_line}\n\
+         preferred_session_id={module}\n\
+         then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)\n\
+         Do not pass a file path as database=.",
+        module = fn_.module,
+        addr_plain = addr_plain,
+        addr_pad = addr_pad,
+        open_line = open_line,
+    )
 }
 
 /// Port of `promptSection(fn, det)` from chaos-viewer App.tsx.
@@ -921,8 +1023,9 @@ src/** NONMATCHING, scratch/, or other near-miss tips for this function even if 
         lines.push(String::new());
         lines.push(
             "HEX-RAYS DECOMPILER DRAFT — INCLUDED BELOW. USE IT for structure/types/callees \
-only (approximate — NOT a match). Prefer live IDA MCP decompile if those tools exist \
-(fresher than this dump). REWRITE until verify MATCH."
+only (approximate — NOT a match). Still run the LIVE IDA sequence (idb_open if \
+idb_list is empty, then decompile) when those tools exist — live C is fresher. \
+REWRITE until verify MATCH."
                 .into(),
         );
         lines.push("```c".into());
@@ -931,10 +1034,16 @@ only (approximate — NOT a match). Prefer live IDA MCP decompile if those tools
     } else if opts.include_ghidra_draft {
         lines.push(String::new());
         lines.push(
-            "HEX-RAYS DUMP: none attached (no hexrays_out/0x….c). If IDA MCP decompile \
-is available, call it for this addr. Else skip Hex-Rays dump."
+            "HEX-RAYS DUMP: none attached (no hexrays_out/0x….c). That does not \
+excuse skipping MCP. If idb_list / idb_open / decompile exist, run the \
+required sequence for this addr (empty idb_list → idb_open → decompile)."
                 .into(),
         );
+    }
+
+    if opts.include_ghidra_draft {
+        lines.push(String::new());
+        lines.push(ida_mcp_function_block(fn_, opts));
     }
 
     if let Some(ghidra) = resolve_ghidra_draft(fn_, det, opts) {
@@ -1307,7 +1416,11 @@ mod tests {
         assert!(text.contains("HEX-RAYS DECOMPILER DRAFT"));
         assert!(text.contains("int hx(void)"));
         assert!(text.contains("LIVE IDA / HEX-RAYS MCP"));
-        assert!(text.contains("idb_open") || text.contains("decompile"));
+        assert!(text.contains("idb_list() empty is NORMAL"));
+        assert!(text.contains("Stopping after an empty"));
+        assert!(text.contains("database=<session id"));
+        assert!(text.contains("IDA MCP FOR THIS FUNCTION"));
+        assert!(text.contains("extracted/arm9_dec.bin"));
 
         let off = PromptOptions {
             include_ghidra_draft: false,
@@ -1316,7 +1429,38 @@ mod tests {
         };
         let text_off = build_builtin_prompt(&project, &[(fn_, None)], &off);
         assert!(!text_off.contains("HEX-RAYS DECOMPILER DRAFT"));
+        assert!(!text_off.contains("IDA MCP FOR THIS FUNCTION"));
         assert!(text_off.contains("Do NOT call IDA MCP"));
+    }
+
+    #[test]
+    fn overlay_index_and_ida_bin_candidates() {
+        assert_eq!(overlay_index("ov001"), Some(1));
+        assert_eq!(overlay_index("ov29"), Some(29));
+        assert_eq!(overlay_index("overlay9_3"), Some(3));
+        assert_eq!(overlay_index("arm9"), None);
+        assert!(ida_bin_candidates("arm9").contains(&"extracted/arm9_dec.bin".into()));
+        assert!(ida_bin_candidates("ov001").contains(&"extracted/overlay9_001.bin".into()));
+    }
+
+    #[test]
+    fn ida_mcp_block_names_existing_bin() {
+        let project = sample_project();
+        let fn_ = sample_fn();
+        let dir = tempfile::tempdir().unwrap();
+        let extracted = dir.path().join("extracted");
+        std::fs::create_dir_all(&extracted).unwrap();
+        let bin = extracted.join("arm9_dec.bin");
+        std::fs::write(&bin, b"\x00").unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            local_repo: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_, None)], &opts);
+        assert!(text.contains("idb_open THIS FILE:"));
+        assert!(text.contains("arm9_dec.bin"));
+        assert!(text.contains("idb_list empty is NORMAL"));
     }
 
     #[test]
