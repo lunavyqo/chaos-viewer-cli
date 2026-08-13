@@ -78,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Notes stay silent about IDA** — `MATCH_RESULT.note`, log_attempt notes,
+  PR text, and claim notes must not name IDA / Hex-Rays / MCP / decompiler.
+  `usedGhidraDraft` already records that source.
+
 - **Prompt compiler / verify from local decomp config** — when `local_repo` is
   set, non-empty fields from `tools/chaosviewer.config.json` (or repo-root
   `chaosviewer.config.json`) overlay the atlas `project` block before prompts
