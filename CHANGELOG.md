@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Agent worktrees stay in `local_repo/.chaos-worktrees/`** — isolated
+  `g` / mass-batcher checkouts no longer spawn under `$TMPDIR`. The folder
+  is listed in the decomp's `.git/info/exclude` so it does not show up in
+  `git status`.
+
 - **Stock prompt: Hex-Rays C, not IDA listing** — live decompiler means
   Hex-Rays `decompile()` (same job as Ghidra). IDA is only the host
   (`idb_open`). MCP `disasm` is not a substitute. First `decompile` is a
