@@ -691,8 +691,8 @@ Rules: {{rules}}
 Matched means byte-identical - iterate until the verify command reports a MATCH.
 When it matches, fork the repo and open a **draft** pull request{{github_target}} against its default branch
 (`gh pr create --draft`). Two tracks: `match:` PRs for byte-identical src/ only;
-`wip:` PRs for near-miss C and try/attempt logs. Reuse the open draft on that
-track; never mix tracks.
+`wip:` PRs for near-miss C and try/attempt logs. Reuse only an existing **draft**
+on that track; never add to a ready/non-draft PR; never mix tracks.
 
 {{near_miss_note}}
 """
@@ -744,7 +744,7 @@ footer = """
 Rules: {rules}
 When it matches, open a **draft** PR{github_target} (`gh pr create --draft`).
 `match:` track = verified matches only. `wip:` track = near-miss + try logs.
-Reuse the open draft on that track; never mix.
+Reuse only an existing **draft** on that track; never add to a ready PR.
 """
 "#;
     let _ = fs::write(path, example);

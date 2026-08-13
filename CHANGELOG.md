@@ -79,9 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Stock prompt: draft PRs, two tracks** — every new PR must be a draft
-  (`gh pr create --draft`). Reuse stays, but **per track**: `match:` for
-  verified matches only, `wip:` for near-miss C and try/attempt logs. Do not
-  mix tracks or open a second PR on a track that already has one open.
+  (`gh pr create --draft`). Reuse is **draft-only** and **per track**:
+  `match:` for verified matches, `wip:` for near-miss C and try/attempt
+  logs. Ready/non-draft PRs are sealed — do not add to them; open a new
+  draft instead. Do not mix tracks.
 
 - **Notes stay silent about IDA** — `MATCH_RESULT.note`, log_attempt notes,
   PR text, and claim notes must not name IDA / Hex-Rays / MCP / decompiler.
