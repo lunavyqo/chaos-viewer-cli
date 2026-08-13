@@ -868,10 +868,10 @@ BEFORE YOU FINISH
     AI model + reasoning + harness. That is NOT a new try and does NOT replace
     log_attempt for the session. If bank is only fan-out JSON verify, use
     stamp_provenance when present.
-11. Open a PR when matched; PR author should match `author`.
-    If an OPEN (unmerged) PR already exists from this author/name/fork, do NOT
-    open another — update that PR (push to its branch, add the match, resolve
-    conflicts with the default branch). New PR only when none is open yet.
+11. PRs: always **draft**, two tracks (see PR POLICY below). PR author = `author`.
+    MATCH (`match:` title) = byte-identical src/ only. PROGRESS (`wip:` title) =
+    near-miss C + try/attempt logs only. Reuse the open draft PR on that track;
+    never mix tracks; never open a second PR on a track that already has one open.
 12. Before / while working: pull the latest changes, review, and work from there.
     Assume all local files are stale until you have pulled and reviewed.
 13. Claims + cleanup (same as default footer — still required here):
@@ -898,6 +898,32 @@ Never mention IDA / Hex-Rays / MCP / decompiler in notes or other results.
         batch_size = batch_size,
     ));
     lines
+}
+
+/// Draft PR rules: two tracks (matches vs near-miss/try logs), reuse within a track.
+fn pr_policy_block(author: &str, github_target: &str) -> String {
+    format!(
+        "PR POLICY (two draft tracks — never mix files):\n\
+         Every new PR MUST be a **draft** (`gh pr create --draft`). Do not mark \
+ready-for-review unless the operator asks.\n\
+         Fork if needed and open against the default branch{github_target}.\n\
+         \n\
+         1) MATCH track — only verified byte-identical matches (banked src/ C). \
+Title MUST start with `match:` (note compiler pin + function address). \
+Reuse: if you already have an OPEN (unmerged) draft PR titled `match:`* from \
+this author/name (\"{author}\" / your fork), do NOT open another match PR. \
+Push onto that branch, add the new match(es), resolve conflicts with the \
+default branch.\n\
+         \n\
+         2) PROGRESS track — near-miss C, NONMATCHING, nearmiss/db.jsonl, \
+match_attempts.jsonl / try logs (no MATCH src/). Title MUST start with `wip:`. \
+Reuse: if you already have an OPEN (unmerged) draft PR titled `wip:`* from this \
+author/fork, do NOT open another progress PR. Push tips/logs onto that branch.\n\
+         \n\
+         Never put a match on a `wip:` PR. Never put try logs or near-misses on a \
+`match:` PR. New PR only when that track has no open PR yet. PR author should \
+match `author`. Land progress (`wip:`) even when this session did not MATCH."
+    )
 }
 
 /// Template fill matching web `fillTemplate` placeholders exactly.
@@ -1319,21 +1345,8 @@ fn prompt_footer(project: &ProjectConfig, n: usize, opts: &PromptOptions) -> Str
     lines.push(format!(
         "Matched means byte-identical - iterate until the verify command reports a MATCH{multi}."
     ));
-    lines.push(format!(
-        "When it matches, fork the repo and open a pull request{target} against its default branch"
-    ));
-    lines.push(
-        "(one function or a small related family per PR; note the compiler version and the function address)."
-            .into(),
-    );
     let author = operator_github_handle(opts);
-    lines.push(format!(
-        "PR reuse: if you already have an OPEN (not merged) pull request under the same \
-author/name (\"{author}\" / your fork), do NOT open another PR for more matches. \
-Push updates onto that existing PR branch, add the new function(s) there, and \
-resolve any merge conflicts with the default branch. Only open a new PR when you \
-have no open PR yet for this work."
-    ));
+    lines.push(pr_policy_block(&author, &target));
     lines.push(
         "Pull the latest changes, review, and work from there. Assume all local files \
 are stale until you have pulled and reviewed."
@@ -1973,8 +1986,12 @@ mod tests {
         assert!(text.contains("TARGET DISASSEMBLY (annotated, callees resolved):"));
         assert!(text.contains("Rules: no ROM"));
         assert!(text.contains("Matched means byte-identical"));
-        assert!(text.contains("PR reuse"));
-        assert!(text.contains("do NOT open another PR"));
+        assert!(text.contains("PR POLICY"));
+        assert!(text.contains("gh pr create --draft"));
+        assert!(text.contains("do NOT open another match PR"));
+        assert!(text.contains("do NOT open another progress PR"));
+        assert!(text.contains("Title MUST start with `match:`"));
+        assert!(text.contains("Title MUST start with `wip:`"));
         assert!(text.contains("Pull the latest changes, review, and work from there"));
         assert!(text.contains("Assume all local files are stale"));
         // Provenance / attempt tree (now stock default)
