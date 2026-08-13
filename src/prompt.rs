@@ -774,7 +774,7 @@ MATCH_RESULT:
   divergences: null             # int instruction divergence, or null if un scored
   prevBestDivergences: null     # best known before this try, if any
   improvedNearMiss: false       # true only if divergences < prevBestDivergences
-  note: ""                      # short note: what changed vs parent (settings, idea)
+  note: ""                      # what changed vs parent (regs, types, idea). NEVER name IDA / Hex-Rays / MCP / decompiler
   # If near_miss and you have a draft (path or inline for the operator):
   # nearMiss:
   #   divergences: <int>
@@ -881,12 +881,17 @@ BEFORE YOU FINISH
       did **not** match.
     - On exit without MATCH: release API locks / mark CLAIMS.md released.
     - Tree-kill any permuter / grind processes you started. Do not leave workers.
+14. Results stay tool-silent. MATCH_RESULT.note, log_attempt notes, PR title/body,
+    and claim notes must NOT mention IDA, Hex-Rays, idalib, MCP, idb_open,
+    decompile, or "decompiler". usedGhidraDraft already records that source.
+    Write about the C change only.
 
 Refuse to claim "matched" without verify succeeding.
 Never skip logging a failed/empty try — it is a leaf on the tree.
 Never reuse attemptId. Never key history by function name alone — use functionId.
 Never skip CLAIMS.md / permuter shutdown because the try failed.
 Never unclaim a function you matched byte-identical.
+Never mention IDA / Hex-Rays / MCP / decompiler in notes or other results.
 "#,
         author_rule = author_rule,
         session_scope = session_scope,
@@ -1067,16 +1072,13 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
     };
     let loc_line = match base {
         Some(b) => {
-            let off = (fn_.addr as u64).saturating_sub(b as u64);
+            let off = fn_.addr.saturating_sub(b as u64);
             format!(
                 "  image_base=0x{b:08x}  file_offset=0x{off:x}  \
 (decompile file_offset ONLY if warmup imagebase is 0x0)"
             )
         }
-        None => {
-            "  image_base=unknown (read extracted/dsd/arm9_overlays/overlays.yaml)"
-                .into()
-        }
+        None => "  image_base=unknown (read extracted/dsd/arm9_overlays/overlays.yaml)".into(),
     };
     let raw_warn = if overlay_index(&fn_.module).is_some() {
         "  RAW overlay .bin opens at 0x0 with the WRONG processor — do not open it.\n\
@@ -1093,7 +1095,8 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
          {raw_warn}\
          preferred_session_id={module}\n\
          then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)\n\
-         Do not pass a file path as database=.",
+         Do not pass a file path as database=.\n\
+         Do NOT write IDA / Hex-Rays / MCP / decompiler into MATCH_RESULT.note or other results.",
         module = fn_.module,
         addr_plain = addr_plain,
         addr_pad = addr_pad,
@@ -1596,6 +1599,8 @@ mod tests {
         assert!(text.contains("database=<session id"));
         assert!(text.contains("IDA MCP FOR THIS FUNCTION"));
         assert!(text.contains("extracted/arm9_dec.bin"));
+        assert!(text.contains("Do NOT write IDA / Hex-Rays / MCP"));
+        assert!(text.contains("Results stay tool-silent"));
 
         let off = PromptOptions {
             include_ghidra_draft: false,
@@ -1617,8 +1622,9 @@ mod tests {
         assert!(ida_bin_candidates("arm9").contains(&"extracted/arm9_dec.bin".into()));
         assert!(ida_bin_candidates("ov001").contains(&"extracted/overlay9_001.bin".into()));
         assert!(ida_bin_candidates("ov005").contains(&"extracted/ida/ov005.elf".into()));
-        assert!(ida_bin_candidates("ov005")
-            .contains(&"extracted/dsd/arm9_overlays/ov005.bin".into()));
+        assert!(
+            ida_bin_candidates("ov005").contains(&"extracted/dsd/arm9_overlays/ov005.bin".into())
+        );
     }
 
     #[test]
