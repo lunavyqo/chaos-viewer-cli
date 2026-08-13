@@ -1054,7 +1054,8 @@ PROMPT
               model / reasoning / harness are saved in config.toml and prefilled
               into MATCH_RESULT so you do not retype them each try
   d           toggle stored near-miss / NONMATCHING drafts in prompt (off = disasm only)
-  h           toggle Ghidra C draft in prompt (from local_repo/ghidra_out or details)
+  h           toggle decompiler C: Hex-Rays dump (hexrays_out) + Ghidra (ghidra_out)
+              + live IDA/Hex-Rays MCP decompile when the launched agent has MCP
   a           quick addition — type free text appended to the end of the prompt
               session RAM only (never saved to config/disk); empty + enter clears
   , / .       previous / next batch (Prompt rebuilds for the active slot)
@@ -2662,6 +2663,31 @@ or Discord: DM bot `key` · enter when ready"
     /// An empty batch never falls back to the Overview cursor — that was
     /// surprising and made it look like a random function was "in the prompt".
     /// Add with `b` on Overview/Priorities/Detail first.
+    /// Prefer `local_repo/hexrays_out`, then `$CHAOS_HEXRAYS_DIR`, then `./hexrays_out`.
+    fn resolve_hexrays_dir(&self) -> Option<std::path::PathBuf> {
+        if let Ok(p) = std::env::var("CHAOS_HEXRAYS_DIR") {
+            let pb = std::path::PathBuf::from(p);
+            if pb.is_dir() {
+                return Some(pb);
+            }
+        }
+        if let Some(id) = self.project_store.active_id.as_ref() {
+            if let Some(prof) = self.project_store.get(id) {
+                if let Some(repo) = prof.local_repo.as_ref() {
+                    let d = expand_user_path_tui(repo).join("hexrays_out");
+                    if d.is_dir() {
+                        return Some(d);
+                    }
+                }
+            }
+        }
+        let local = std::path::PathBuf::from("hexrays_out");
+        if local.is_dir() {
+            return Some(local);
+        }
+        None
+    }
+
     /// Prefer active project's `local_repo/ghidra_out`, then env, then `./ghidra_out`.
     fn resolve_ghidra_dir(&self) -> Option<std::path::PathBuf> {
         if let Ok(p) = std::env::var("CHAOS_GHIDRA_DIR") {
@@ -2729,6 +2755,7 @@ or Discord: DM bot `key` · enter when ready"
             include_near_miss_draft: self.include_near_miss_draft,
             include_ghidra_draft: self.include_ghidra_draft,
             ghidra_dir: self.resolve_ghidra_dir(),
+            hexrays_dir: self.resolve_hexrays_dir(),
             local_repo: self.resolve_local_repo(),
             provenance_model: Some(self.template_store.provenance_model().to_string()),
             provenance_reasoning: Some(self.template_store.provenance_reasoning().to_string()),
@@ -4096,17 +4123,18 @@ chaos projects local-repo <id> /path/to/decomp \
             KeyCode::Char('h') if self.screen == Screen::Prompt => {
                 self.include_ghidra_draft = !self.include_ghidra_draft;
                 self.rebuild_prompt().await;
-                let dir = self.resolve_ghidra_dir();
+                let g = self.resolve_ghidra_dir();
+                let hx = self.resolve_hexrays_dir();
                 self.status = if self.include_ghidra_draft {
-                    match dir {
-                        Some(p) => format!("Ghidra draft ON · {}", p.display()),
-                        None => {
-                            "Ghidra draft ON · no ghidra_out found (set local_repo or CHAOS_GHIDRA_DIR)"
-                                .into()
-                        }
-                    }
+                    format!(
+                        "Decompiler ON · Hex-Rays dump {} · Ghidra dump {} · IDA MCP if grok has it",
+                        hx.map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "none".into()),
+                        g.map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "none".into()),
+                    )
                 } else {
-                    "Ghidra draft OFF".into()
+                    "Decompiler OFF (Hex-Rays dump + Ghidra + IDA MCP decompile forbidden)".into()
                 };
             }
             KeyCode::Char('m') if self.screen == Screen::Prompt => {

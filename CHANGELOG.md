@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hex-Rays + IDA MCP** — decompiler toggle **`h`** covers live Hex-Rays MCP
+  (agent `decompile` / `idb_open` when Grok has MCP) **and** dumped
+  `hexrays_out/0x….c` (preferred over `ghidra_out`). Docs:
+  [`docs/hexrays-mcp.md`](docs/hexrays-mcp.md).
+
 - **C++ migrate work mode** — separate task from matching (**`Shift+w`** toggles
   Match ↔ C++ migrate). Overview + Priorities both show **layout-free** Phase 1
   candidates only (not mixed into the four Match priorities). Built-in template
