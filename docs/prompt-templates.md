@@ -88,15 +88,17 @@ the decomp changes its matching pin.
 **Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally Ghidra off
 (`h`), so the prompt is disasm + verify only.
 
-Ghidra scaffolds (optional): dump with the decomp’s `tools/ghidra_dump.py`, then set
-`local_repo` so chaos finds `ghidra_out/`. CLI:
+Decompiler scaffolds: Hex-Rays dumps in `hexrays_out/` (preferred) and/or Ghidra
+`ghidra_out/` (see [`hexrays-mcp.md`](hexrays-mcp.md)). Live IDA MCP is better
+when the launched agent has `decompile`. Toggle both with **`h`**. CLI:
 
 ```bash
 chaos prompt --id '…'                 # drafts + Ghidra on by default
 chaos prompt --id '…' --no-drafts     # ignore stored near-miss C
 # Local tip C (sm64ds-shaped): set CHAOS_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
-chaos prompt --id '…' --no-ghidra     # ignore Ghidra scaffolds
+chaos prompt --id '…' --no-ghidra     # ignore Hex-Rays + Ghidra + IDA MCP decompile
 chaos prompt --id '…' --ghidra-dir PATH
+chaos prompt --id '…' --hexrays-dir PATH
 # One-off notes at the end (no new template; this process only — not saved):
 chaos prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
 chaos prompt --id '…' -A "…"          # short form; alias --quick-addition

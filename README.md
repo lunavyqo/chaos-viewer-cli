@@ -39,7 +39,8 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
 - **Tools page (`5`)**: card catalog of typical decomp instruments (what each
-  does / changes); ★ when found under project `local_repo`
+  does / changes); ★ when found under project `local_repo`. Hex-Rays: live IDA
+  MCP on the launched agent **and** optional `hexrays_out/` dumps ([docs](docs/hexrays-mcp.md))
 - Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
 - **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
   `langmode_audit.py`) — Overview + Priorities both follow the mode

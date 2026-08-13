@@ -27,13 +27,15 @@ pub struct PromptOptions {
     /// When true, attach a stored near-miss / NONMATCHING C draft from details
     /// and/or local `nearmiss/db.jsonl` (not Ghidra). Default **true**.
     pub include_near_miss_draft: bool,
-    /// When true, attach a Ghidra decompiler C scaffold (local `ghidra_out/` and/or
-    /// a detail draft tagged as GHIDRA SCAFFOLD). Default **true** — no-op when
-    /// no draft is available.
+    /// When true, attach decompiler C (Hex-Rays `hexrays_out/` and/or Ghidra
+    /// `ghidra_out/` / GHIDRA SCAFFOLD) and allow live IDA/Hex-Rays MCP.
+    /// Default **true** — no-op when nothing is found.
     pub include_ghidra_draft: bool,
-    /// Directory of `0xXXXXXXXX.c` files (default: search `ghidra_out` under
+    /// Directory of `0xXXXXXXXX.c` Ghidra dumps (default: `ghidra_out` under
     /// `local_repo` / cwd when building from the TUI).
     pub ghidra_dir: Option<PathBuf>,
+    /// Directory of `0xXXXXXXXX.c` Hex-Rays dumps (default: `hexrays_out`).
+    pub hexrays_dir: Option<PathBuf>,
     /// Decomp checkout root (`local_repo`). Used to read `nearmiss/db.jsonl`
     /// tip C when details are missing or stale.
     pub local_repo: Option<PathBuf>,
@@ -60,6 +62,7 @@ impl Default for PromptOptions {
             include_near_miss_draft: true,
             include_ghidra_draft: true,
             ghidra_dir: None,
+            hexrays_dir: None,
             local_repo: None,
             provenance_model: None,
             provenance_reasoning: None,
@@ -103,8 +106,22 @@ pub fn is_ghidra_scaffold_text(s: &str) -> bool {
         || head.contains("/* The decompiler")
 }
 
+/// True if text looks like a Hex-Rays / IDA dump (not a human near-miss).
+pub fn is_hexrays_scaffold_text(s: &str) -> bool {
+    let head = s.chars().take(400).collect::<String>();
+    head.contains("HEXRAYS SCAFFOLD")
+        || head.contains("HEX-RAYS SCAFFOLD")
+        || head.contains("Hex-Rays")
+        || head.contains("hexrays")
+}
+
 /// Load `ghidra_out/0x{addr:08x}.c` (and a few name variants).
 pub fn load_ghidra_draft_file(dir: &Path, addr: u64) -> Option<String> {
+    load_decomp_dump_file(dir, addr)
+}
+
+/// Load a dumped decompiler C file (`0xADDR.c` name variants).
+pub fn load_decomp_dump_file(dir: &Path, addr: u64) -> Option<String> {
     if !dir.is_dir() {
         return None;
     }
@@ -134,7 +151,7 @@ pub fn resolve_ghidra_draft(
         return None;
     }
     if let Some(dir) = opts.ghidra_dir.as_ref() {
-        if let Some(text) = load_ghidra_draft_file(dir, fn_.addr) {
+        if let Some(text) = load_decomp_dump_file(dir, fn_.addr) {
             return Some(text);
         }
     }
@@ -144,6 +161,15 @@ pub fn resolve_ghidra_draft(
         }
     }
     None
+}
+
+/// Resolve Hex-Rays dump C (`hexrays_out/0x….c`). Preferred over Ghidra when both exist.
+pub fn resolve_hexrays_draft(fn_: &ChaosFunction, opts: &PromptOptions) -> Option<String> {
+    if !opts.include_ghidra_draft {
+        return None;
+    }
+    let dir = opts.hexrays_dir.as_ref()?;
+    load_decomp_dump_file(dir, fn_.addr)
 }
 
 /// Load tip C from sm64ds-shaped `nearmiss/db.jsonl` under a decomp root.
@@ -483,7 +509,8 @@ fn prompt_provenance_block(
     };
     // Pre-fill from what THIS prompt actually included (agent should correct if unused).
     let used_near_miss = resolve_near_miss_draft(fn_, det, opts).is_some();
-    let used_ghidra = resolve_ghidra_draft(fn_, det, opts).is_some();
+    let used_ghidra = resolve_hexrays_draft(fn_, opts).is_some()
+        || resolve_ghidra_draft(fn_, det, opts).is_some();
     let base_kind = if used_near_miss && used_ghidra {
         "mixed"
     } else if used_near_miss {
@@ -737,20 +764,20 @@ fn draft_policy_block(opts: &PromptOptions) -> String {
     } else {
         "Near-miss / NONMATCHING: NOT included + YOU MUST NOT USE (forbidden on disk too)"
     };
-    let ghidra_line = if opts.include_ghidra_draft {
-        "Ghidra scaffolds:        INCLUDE when available + YOU MUST USE (allowed)"
+    let decomp_line = if opts.include_ghidra_draft {
+        "Decompiler (Hex-Rays / Ghidra / IDA MCP): INCLUDE + YOU MUST USE (allowed)"
     } else {
-        "Ghidra scaffolds:        NOT included + YOU MUST NOT USE (forbidden on disk too)"
+        "Decompiler (Hex-Rays / Ghidra / IDA MCP): OFF + YOU MUST NOT USE"
     };
     let mut lines = vec![
         "======================================================================".into(),
         "DRAFT POLICY (operator toggles — two effects each)".into(),
         "======================================================================".into(),
-        "1) PROMPT BODY: near-miss / Ghidra C is either INCLUDED below or NOT.".into(),
+        "1) PROMPT BODY: near-miss / decompiler C is either INCLUDED below or NOT.".into(),
         "2) WORK RULES: you MUST / MUST NOT use those sources (including local files).".into(),
         String::new(),
         near_line.into(),
-        ghidra_line.into(),
+        decomp_line.into(),
         String::new(),
     ];
     if opts.include_near_miss_draft {
@@ -768,15 +795,24 @@ src/** NONMATCHING, scratch/, or similar tips — even if the repo has them."
         );
     }
     if opts.include_ghidra_draft {
+        lines.push("DECOMPILER ON (two ways — use both when you can):".into());
         lines.push(
-            "GHIDRA ON: Prefer blocks marked \"GHIDRA … INCLUDED\". Local ghidra_out/ OK \
-as extra hint. Rewrite until verify MATCH; never bank decompiler C as-is."
+            "  A) LIVE IDA / HEX-RAYS MCP (preferred when the session has tools): \
+If MCP exposes decompile / disasm / idb_open, USE THEM interactively for THIS \
+function's address. Open the module binary if needed (extracted/arm9_dec.bin or \
+the overlay; ARM LE; arm9 image base is often 0x02004000). Treat Hex-Rays C as \
+a scaffold only — REWRITE until verify MATCH. Never bank decompiler C as-is."
+                .into(),
+        );
+        lines.push(
+            "  B) DUMPED FILES: Prefer blocks marked \"HEX-RAYS … INCLUDED\" \
+(hexrays_out/) then \"GHIDRA … INCLUDED\" (ghidra_out/). Same rewrite rule."
                 .into(),
         );
     } else {
         lines.push(
-            "GHIDRA OFF: No Ghidra C is pasted. Do NOT open ghidra_out/ or GHIDRA SCAFFOLD \
-files — even if present."
+            "DECOMPILER OFF: No Hex-Rays/Ghidra C is pasted. Do NOT call IDA MCP \
+decompile/disasm, and do NOT open hexrays_out/ or ghidra_out/ — even if present."
                 .into(),
         );
     }
@@ -880,7 +916,27 @@ src/** NONMATCHING, scratch/, or other near-miss tips for this function even if 
         );
     }
 
-    // Optional Ghidra decompiler scaffold (local ghidra_out/ or tagged detail draft).
+    // Hex-Rays dump first (better ARM C), then Ghidra dump / tagged detail.
+    if let Some(hx) = resolve_hexrays_draft(fn_, opts) {
+        lines.push(String::new());
+        lines.push(
+            "HEX-RAYS DECOMPILER DRAFT — INCLUDED BELOW. USE IT for structure/types/callees \
+only (approximate — NOT a match). Prefer live IDA MCP decompile if those tools exist \
+(fresher than this dump). REWRITE until verify MATCH."
+                .into(),
+        );
+        lines.push("```c".into());
+        lines.push(hx.trim_end().to_string());
+        lines.push("```".into());
+    } else if opts.include_ghidra_draft {
+        lines.push(String::new());
+        lines.push(
+            "HEX-RAYS DUMP: none attached (no hexrays_out/0x….c). If IDA MCP decompile \
+is available, call it for this addr. Else skip Hex-Rays dump."
+                .into(),
+        );
+    }
+
     if let Some(ghidra) = resolve_ghidra_draft(fn_, det, opts) {
         lines.push(String::new());
         lines.push(
@@ -899,8 +955,8 @@ You may open local ghidra_out/0x….c for this addr if it exists; else ignore Gh
         );
     } else {
         lines.push(
-            "GHIDRA: DO NOT USE — scaffold not included below. Do NOT open ghidra_out/ or \
-GHIDRA SCAFFOLD files for this function even if present on disk."
+            "DECOMPILER: DO NOT USE — no Hex-Rays/Ghidra C below. Do NOT open hexrays_out/ \
+or ghidra_out/ or call IDA MCP decompile for this function."
                 .into(),
         );
     }
@@ -1226,6 +1282,39 @@ mod tests {
         };
         let text_off = build_builtin_prompt(&project, &[(fn_, None)], &opts_off);
         assert!(!text_off.contains("GHIDRA DECOMPILER DRAFT"));
+    }
+
+    #[test]
+    fn hexrays_dump_preferred_and_mcp_policy_when_decomp_on() {
+        let project = sample_project();
+        let fn_ = sample_fn();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("0x{:08x}.c", fn_.addr));
+        std::fs::write(
+            &path,
+            "/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n",
+        )
+        .unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            hexrays_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_.clone(), None)], &opts);
+        assert!(is_hexrays_scaffold_text("/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n"));
+        assert!(text.contains("HEX-RAYS DECOMPILER DRAFT"));
+        assert!(text.contains("int hx(void)"));
+        assert!(text.contains("LIVE IDA / HEX-RAYS MCP"));
+        assert!(text.contains("idb_open") || text.contains("decompile"));
+
+        let off = PromptOptions {
+            include_ghidra_draft: false,
+            hexrays_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text_off = build_builtin_prompt(&project, &[(fn_, None)], &off);
+        assert!(!text_off.contains("HEX-RAYS DECOMPILER DRAFT"));
+        assert!(text_off.contains("Do NOT call IDA MCP"));
     }
 
     #[test]
