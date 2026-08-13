@@ -77,7 +77,7 @@ pub struct UserConfig {
     #[serde(default)]
     pub grok_default_repo: Option<String>,
     /// When true (default), each agent launch gets a fresh `git worktree` under
-    /// `$TMPDIR/chaos-agent-*` so parallel mass-batcher windows do not share one
+    /// `<local_repo>/.chaos-worktrees/chaos-agent-*` so parallel mass-batcher windows do not share one
     /// checkout / branch. Override with env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
     #[serde(default = "default_true")]
     pub agent_isolate_worktrees: bool,

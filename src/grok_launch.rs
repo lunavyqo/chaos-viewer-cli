@@ -3,14 +3,17 @@
 //! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Antigravity** (`agy`).
 //! Chaos stays open. Each agent gets an explicit local repo path + prompt preamble.
 //!
-//! By default each launch creates an **isolated git worktree** under `$TMPDIR/chaos-agent-*`
-//! from the project's `local_repo`, so mass-batcher parallel windows do not share one
-//! checkout or stomp each other's branches. Disable with
-//! `agent_isolate_worktrees = false` in `config.toml` or env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+//! By default each launch creates an **isolated git worktree** under
+//! `<local_repo>/.chaos-worktrees/chaos-agent-*` so mass-batcher parallel
+//! windows do not share one checkout or stomp each other's branches. That
+//! folder is listed in the primary's `.git/info/exclude` (local only). Disable
+//! with `agent_isolate_worktrees = false` in `config.toml` or env
+//! `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
 //!
 //! Large prompts are written under CHAOS_HOME (`last-agent-prompt.md`).
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -357,6 +360,58 @@ fn is_git_work_tree(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Directory under `local_repo` that holds isolated agent checkouts.
+pub const AGENT_WORKTREE_DIR: &str = ".chaos-worktrees";
+
+fn git_path(primary: &Path, spec: &str) -> Option<PathBuf> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(primary)
+        .args(["rev-parse", "--git-path", spec])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(&raw);
+    Some(if p.is_absolute() { p } else { primary.join(p) })
+}
+
+/// Keep `.chaos-worktrees/` out of `git status` without touching tracked `.gitignore`.
+fn ensure_chaos_worktrees_excluded(primary: &Path) -> Result<()> {
+    let Some(exclude) = git_path(primary, "info/exclude") else {
+        return Ok(());
+    };
+    if let Some(parent) = exclude.parent() {
+        fs::create_dir_all(parent).ok();
+    }
+    let existing = fs::read_to_string(&exclude).unwrap_or_default();
+    let already = existing.lines().any(|l| {
+        let t = l.trim();
+        t == ".chaos-worktrees/" || t == ".chaos-worktrees" || t == "/.chaos-worktrees/"
+    });
+    if already {
+        return Ok(());
+    }
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&exclude)
+        .with_context(|| format!("open {}", exclude.display()))?;
+    if !existing.is_empty() && !existing.ends_with('\n') {
+        writeln!(f)?;
+    }
+    writeln!(f, "# Chaos isolated agent worktrees (local only)")?;
+    writeln!(f, ".chaos-worktrees/")?;
+    Ok(())
+}
+
 fn symlink_shared_dir(primary: &Path, worktree: &Path, name: &str) {
     let src = primary.join(name);
     let dst = worktree.join(name);
@@ -375,7 +430,7 @@ fn symlink_shared_dir(primary: &Path, worktree: &Path, name: &str) {
     }
 }
 
-/// Create an isolated `git worktree` for one agent session under `$TMPDIR/chaos-agent-*`.
+/// Create an isolated `git worktree` under `<local_repo>/.chaos-worktrees/`.
 ///
 /// Checks out the primary's current `HEAD` (detached) so parallel agents never share a
 /// working tree. Symlinks `extracted/` and `build/` from the primary when present.
@@ -392,13 +447,17 @@ pub fn prepare_agent_worktree(primary: &Path, tag: Option<&str>) -> Result<PathB
         );
     }
 
+    ensure_chaos_worktrees_excluded(&primary)?;
+    let root = primary.join(AGENT_WORKTREE_DIR);
+    fs::create_dir_all(&root).with_context(|| format!("create {}", root.display()))?;
+
     let slug = sanitize_worktree_slug(tag.unwrap_or("solo"));
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let unique = format!("{slug}-{}-{millis}", std::process::id());
-    let wt = std::env::temp_dir().join(format!("chaos-agent-{unique}"));
+    let wt = root.join(format!("chaos-agent-{unique}"));
     if wt.exists() {
         bail!("worktree path already exists: {}", wt.display());
     }
@@ -968,7 +1027,8 @@ pub fn launch_agent_tagged(
     }
     let bin = find_agent_bin(agent, bin_override)?;
 
-    // Isolate parallel agents: each launch gets its own worktree under $TMPDIR.
+    // Isolate parallel agents: each launch gets its own worktree under
+    // <local_repo>/.chaos-worktrees/.
     let primary = repo_cwd.clone();
     let (effective_cwd, preamble_primary) = if agent_isolate_worktrees_enabled() {
         if let Some(ref primary_path) = primary {
@@ -1271,12 +1331,19 @@ mod tests {
 
         let wt = prepare_agent_worktree(&repo, Some("batch9")).unwrap();
         assert!(wt.is_dir());
+        assert_eq!(
+            wt.parent().and_then(|p| p.file_name()),
+            Some(std::ffi::OsStr::new(AGENT_WORKTREE_DIR))
+        );
         assert!(wt
             .file_name()
             .unwrap()
             .to_string_lossy()
             .contains("chaos-agent-batch9"));
         assert!(wt.join("README").is_file());
+        let exclude = git_path(&repo, "info/exclude").expect("exclude path");
+        let ex = fs::read_to_string(exclude).unwrap();
+        assert!(ex.contains(".chaos-worktrees/"));
         // extracted symlinked (unix) or present
         assert!(
             wt.join("extracted").exists(),
