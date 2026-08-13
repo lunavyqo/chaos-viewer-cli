@@ -9,7 +9,7 @@ Neither is a match. Rewrite until `match.py` / the pin says MATCH.
 
 | Path | When | How |
 |---|---|---|
-| **Live MCP** | Chaos **`g`** launches Grok (or another client) that has IDA tools | Agent calls `decompile` / `disasm` / `idb_open` **during** the session |
+| **Live MCP** | Chaos **`g`** launches Grok (or another client) that has IDA tools | Agent `idb_open`s the bin, then `decompile` (**Hex-Rays C**, same job as Ghidra). Do **not** use MCP `disasm` as the substitute |
 | **Dumps** | Offline, or you want C **in the prompt** like Ghidra | `hexrays_out/0xADDR.c` attached when Prompt **`h`** is on |
 
 MCP sees the current IDA database (types you fixed, current cursor). A dump is a

@@ -78,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Stock prompt: Hex-Rays C, not IDA listing** — live decompiler means
+  Hex-Rays `decompile()` (same job as Ghidra). IDA is only the host
+  (`idb_open`). MCP `disasm` is not a substitute.
+
 - **Stock prompt: draft PRs, two tracks** — every new PR must be a draft
   (`gh pr create --draft`). Reuse is **draft-only** and **per track**:
   `match:` for verified matches, `wip:` for near-miss C and try/attempt
