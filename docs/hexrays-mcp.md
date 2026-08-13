@@ -44,14 +44,19 @@ Typical agent calls (stock prompt now spells this out):
 not a reason to skip.
 
 1. `idb_list()` — reuse a session if this module is already open  
-2. If empty: `idb_open` the module binary (absolute path under the decomp
-   repo). `preferred_session_id` = atlas module name (`arm9`, `ov001`, …)  
-   - arm9 → `extracted/arm9_dec.bin` or `extracted/arm9.bin`  
-   - overlay → `extracted/overlay9_NNN.bin` / `ovNNN.bin`  
-3. `decompile(addr, database=<session id from idb_open>)`  
+2. If empty: `idb_open` the file named in the per-function IDA block.
+   `preferred_session_id` = atlas module name (`arm9`, `ov001`, …).
+   `idb_open` **cannot** set processor or image base.
+   - arm9 → `extracted/arm9_dec.bin` (base **`0x02004000`**)  
+   - overlay → **`extracted/ida/ovNNN.elf`** (Chaos writes this ARM ELF at the
+     ROM load address from `overlays.yaml`). **Do not** open a raw overlay
+     `.bin` — IDA loads it at `0x0` as the wrong ISA; `define_code` /
+     `decompile` fail. Delete any sibling `*.bin.i64` from a raw open
+     (poisoned).  
+3. `decompile(ROM addr, database=<session id from idb_open>)`  
    Paths are **not** valid as `database=`. Every later IDA call needs that id.
-
-Load **ARM little-endian**. sm64ds ARM9 image base is often **`0x02004000`**.
+   If warmup `imagebase` is `0x0`, decompile the **file offset**
+   (`addr - image_base`) only as a last resort.
 
 ## Dumps (`hexrays_out/`)
 

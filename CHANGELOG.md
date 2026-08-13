@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
+  `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
+  nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load
+  address from `overlays.yaml`), points `idb_open` at that file, and prints
+  `image_base` / `file_offset` plus a poisoned-`*.bin.i64` warning. arm9 is
+  unchanged (`0x02004000`).
+
 - **IDA MCP empty `idb_list` is not a skip** — stock prompts now say that
   an empty list is normal, then **require** `idb_open` on the module bin
   and `decompile(addr, database=<session id>)`. Agents were connecting MCP

@@ -184,16 +184,29 @@ pub fn overlay_index(module: &str) -> Option<u32> {
 }
 
 /// Relative `extracted/` candidates for `idb_open` (first existing file wins).
+/// Overlay ELFs (written by [`ensure_overlay_elf`]) come first: `idb_open` has
+/// no image-base/processor args, so a raw `.bin` loads at 0x0 as the wrong ISA
+/// and Hex-Rays cannot decompile it.
 pub fn ida_bin_candidates(module: &str) -> Vec<String> {
     let m = module.trim();
     if m.eq_ignore_ascii_case("arm9") {
-        return vec!["extracted/arm9_dec.bin".into(), "extracted/arm9.bin".into()];
+        return vec![
+            "extracted/arm9_dec.bin".into(),
+            "extracted/arm9.bin".into(),
+            "extracted/dsd/arm9/arm9.bin".into(),
+        ];
     }
     if m.eq_ignore_ascii_case("arm7") {
         return vec!["extracted/arm7.bin".into()];
     }
     if let Some(n) = overlay_index(m) {
         return vec![
+            format!("extracted/ida/{m}.elf"),
+            format!("extracted/ida/ov{n:03}.elf"),
+            format!("extracted/dsd/arm9_overlays/ov{n:03}.elf"),
+            format!("extracted/dsd/arm9_overlays/ov{n:03}.bin"),
+            format!("extracted/dsd/arm9_overlays/ov{n}.bin"),
+            format!("extracted/overlays/overlay_{n:04}.bin"),
             format!("extracted/overlay9_{n:03}.bin"),
             format!("extracted/overlay9_{n}.bin"),
             format!("extracted/ov{n:03}.bin"),
@@ -206,8 +219,138 @@ pub fn ida_bin_candidates(module: &str) -> Vec<String> {
     ]
 }
 
+/// ROM load address for `module`, when it can be read from the checkout.
+/// arm9 is `0x02004000`. Overlays come from `extracted/dsd/arm9_overlays/overlays.yaml`.
+pub fn module_image_base(repo: &Path, module: &str) -> Option<u32> {
+    let m = module.trim();
+    if m.eq_ignore_ascii_case("arm9") {
+        return Some(0x0200_4000);
+    }
+    if m.eq_ignore_ascii_case("arm7") {
+        return Some(0x0238_0000);
+    }
+    let n = overlay_index(m)?;
+    overlay_base_from_yaml(repo, n)
+}
+
+fn overlay_base_from_yaml(repo: &Path, id: u32) -> Option<u32> {
+    const RELS: &[&str] = &[
+        "extracted/dsd/arm9_overlays/overlays.yaml",
+        "extracted/dsd/overlays.yaml",
+    ];
+    for rel in RELS {
+        let p = repo.join(rel);
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            if let Some(b) = parse_overlay_base(&text, id) {
+                return Some(b);
+            }
+        }
+    }
+    None
+}
+
+/// Scan dsd `overlays.yaml` for `id: N` / `base_address: <decimal>`.
+pub fn parse_overlay_base(yaml: &str, want: u32) -> Option<u32> {
+    let mut cur_id: Option<u32> = None;
+    for line in yaml.lines() {
+        let t = line.trim().trim_start_matches('-').trim();
+        if let Some(rest) = t.strip_prefix("id:") {
+            cur_id = rest.trim().parse().ok();
+        } else if let Some(rest) = t.strip_prefix("base_address:") {
+            if cur_id == Some(want) {
+                return rest.trim().parse().ok();
+            }
+        }
+    }
+    None
+}
+
+fn overlay_raw_bin(repo: &Path, n: u32, module: &str) -> Option<PathBuf> {
+    let cands = [
+        format!("extracted/dsd/arm9_overlays/ov{n:03}.bin"),
+        format!("extracted/dsd/arm9_overlays/ov{n}.bin"),
+        format!("extracted/overlays/overlay_{n:04}.bin"),
+        format!("extracted/overlay9_{n:03}.bin"),
+        format!("extracted/overlay9_{n}.bin"),
+        format!("extracted/ov{n:03}.bin"),
+        format!("extracted/{module}.bin"),
+    ];
+    for rel in cands {
+        let p = repo.join(&rel);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Minimal ELF32 ARM LE ET_EXEC so IDA's ELF loader picks ARM + `base`.
+pub fn write_arm_le_elf(payload: &[u8], base: u32, dest: &Path) -> std::io::Result<()> {
+    const HDR: usize = 52;
+    const PH: usize = 32;
+    const ALIGN: usize = 0x1000;
+    let mut buf = vec![0u8; ALIGN + payload.len()];
+    buf[0..4].copy_from_slice(b"\x7fELF");
+    buf[4] = 1;
+    buf[5] = 1;
+    buf[6] = 1;
+    buf[16..18].copy_from_slice(&2u16.to_le_bytes());
+    buf[18..20].copy_from_slice(&40u16.to_le_bytes());
+    buf[20..24].copy_from_slice(&1u32.to_le_bytes());
+    buf[24..28].copy_from_slice(&base.to_le_bytes());
+    buf[28..32].copy_from_slice(&(HDR as u32).to_le_bytes());
+    buf[36..40].copy_from_slice(&0x0500_0000u32.to_le_bytes());
+    buf[40..42].copy_from_slice(&(HDR as u16).to_le_bytes());
+    buf[42..44].copy_from_slice(&(PH as u16).to_le_bytes());
+    buf[44..46].copy_from_slice(&1u16.to_le_bytes());
+    buf[46..48].copy_from_slice(&40u16.to_le_bytes());
+    let o = HDR;
+    buf[o..o + 4].copy_from_slice(&1u32.to_le_bytes());
+    buf[o + 4..o + 8].copy_from_slice(&(ALIGN as u32).to_le_bytes());
+    buf[o + 8..o + 12].copy_from_slice(&base.to_le_bytes());
+    buf[o + 12..o + 16].copy_from_slice(&base.to_le_bytes());
+    let sz = payload.len() as u32;
+    buf[o + 16..o + 20].copy_from_slice(&sz.to_le_bytes());
+    buf[o + 20..o + 24].copy_from_slice(&sz.to_le_bytes());
+    buf[o + 24..o + 28].copy_from_slice(&5u32.to_le_bytes());
+    buf[o + 28..o + 32].copy_from_slice(&(ALIGN as u32).to_le_bytes());
+    buf[ALIGN..].copy_from_slice(payload);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(dest, &buf)
+}
+
+/// Write `extracted/ida/<module>.elf` at the overlay ROM load address if missing/stale.
+pub fn ensure_overlay_elf(repo: &Path, module: &str, n: u32, base: u32) -> Option<PathBuf> {
+    let src = overlay_raw_bin(repo, n, module)?;
+    let dest = repo.join(format!("extracted/ida/{module}.elf"));
+    let stale = match (std::fs::metadata(&dest), std::fs::metadata(&src)) {
+        (Ok(d), Ok(s)) => d.modified().ok() < s.modified().ok(),
+        (Err(_), _) => true,
+        _ => false,
+    };
+    if stale {
+        let payload = std::fs::read(&src).ok()?;
+        write_arm_le_elf(&payload, base, &dest).ok()?;
+    }
+    if dest.is_file() {
+        Some(dest.canonicalize().unwrap_or(dest))
+    } else {
+        None
+    }
+}
+
 /// First existing candidate under `repo`, if any.
+/// Overlays: write/reuse an ARM ELF wrapper so `idb_open` gets the ROM VA.
 pub fn resolve_ida_bin(repo: &Path, module: &str) -> Option<PathBuf> {
+    if let Some(n) = overlay_index(module) {
+        if let Some(base) = module_image_base(repo, module) {
+            if let Some(p) = ensure_overlay_elf(repo, module, n, base) {
+                return Some(p);
+            }
+        }
+    }
     for rel in ida_bin_candidates(module) {
         let p = repo.join(&rel);
         if p.is_file() {
@@ -857,18 +1000,23 @@ list without idb_open + decompile is a failed step."
             "       1. idb_list() — if a session already covers this module, reuse it.".into(),
         );
         lines.push(
-            "       2. If empty or no session for this module: idb_open the module \
-binary (absolute path under LOCAL DECOMP REPOSITORY; extracted/ may be a \
-symlink). ARM little-endian. ARM9 image base is often 0x02004000. \
-preferred_session_id = the FUNCTION module name (arm9, ov001, …). \
-Candidates: arm9 → extracted/arm9_dec.bin or extracted/arm9.bin; \
-ovNNN → extracted/overlay9_NNN.bin / ovNNN.bin (search extracted/)."
+            "       2. If empty or no session for this module: idb_open the file \
+named in the per-function IDA block (absolute path under LOCAL DECOMP \
+REPOSITORY; extracted/ may be a symlink). preferred_session_id = the \
+FUNCTION module name (arm9, ov001, …). idb_open has NO image_base / \
+processor args. Overlay RAW .bin files open at 0x0 as the WRONG ISA — \
+define_code and decompile then fail. Prefer extracted/ida/ovNNN.elf \
+(Chaos writes this ARM ELF at the ROM load address). arm9 → \
+extracted/arm9_dec.bin (base 0x02004000). Never idb_open a raw overlay \
+.bin when an .elf is listed."
                 .into(),
         );
         lines.push(
-            "       3. decompile(FUNCTION addr, database=<session id from \
+            "       3. decompile(FUNCTION ROM addr, database=<session id from \
 idb_open or idb_list>). Paths and filenames are NOT valid as database=. \
-Every later IDA call needs that same database= id."
+Every later IDA call needs that same database= id. If warmup imagebase \
+is 0x0: delete any sibling *.bin.i64 (poisoned raw-bin IDB), open the \
+.elf instead, and only then fall back to decompile(file_offset)."
                 .into(),
         );
         lines.push(
@@ -904,6 +1052,10 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
     let addr_plain = format!("0x{:x}", fn_.addr);
     let addr_pad = format!("0x{:08x}", fn_.addr);
     let cands = ida_bin_candidates(&fn_.module);
+    let base = opts
+        .local_repo
+        .as_ref()
+        .and_then(|repo| module_image_base(repo, &fn_.module));
     let found = opts
         .local_repo
         .as_ref()
@@ -913,18 +1065,41 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
     } else {
         format!("  idb_open first existing: {}", cands.join(" · "))
     };
+    let loc_line = match base {
+        Some(b) => {
+            let off = (fn_.addr as u64).saturating_sub(b as u64);
+            format!(
+                "  image_base=0x{b:08x}  file_offset=0x{off:x}  \
+(decompile file_offset ONLY if warmup imagebase is 0x0)"
+            )
+        }
+        None => {
+            "  image_base=unknown (read extracted/dsd/arm9_overlays/overlays.yaml)"
+                .into()
+        }
+    };
+    let raw_warn = if overlay_index(&fn_.module).is_some() {
+        "  RAW overlay .bin opens at 0x0 with the WRONG processor — do not open it.\n\
+         If a sibling *.bin.i64 exists from a previous raw open, DELETE it (poisoned).\n"
+    } else {
+        ""
+    };
     format!(
         "IDA MCP FOR THIS FUNCTION (required if those tools exist):\n\
          idb_list empty is NORMAL — then you MUST idb_open, then decompile.\n\
          module={module}  addr={addr_plain} (also {addr_pad})\n\
+         {loc_line}\n\
          {open_line}\n\
+         {raw_warn}\
          preferred_session_id={module}\n\
          then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)\n\
          Do not pass a file path as database=.",
         module = fn_.module,
         addr_plain = addr_plain,
         addr_pad = addr_pad,
+        loc_line = loc_line,
         open_line = open_line,
+        raw_warn = raw_warn,
     )
 }
 
@@ -1441,6 +1616,61 @@ mod tests {
         assert_eq!(overlay_index("arm9"), None);
         assert!(ida_bin_candidates("arm9").contains(&"extracted/arm9_dec.bin".into()));
         assert!(ida_bin_candidates("ov001").contains(&"extracted/overlay9_001.bin".into()));
+        assert!(ida_bin_candidates("ov005").contains(&"extracted/ida/ov005.elf".into()));
+        assert!(ida_bin_candidates("ov005")
+            .contains(&"extracted/dsd/arm9_overlays/ov005.bin".into()));
+    }
+
+    #[test]
+    fn parse_overlay_base_reads_decimal_id() {
+        let yaml = "overlays:\n  - id: 5\n    base_address: 34340544\n";
+        assert_eq!(parse_overlay_base(yaml, 5), Some(0x020b_fec0));
+        assert_eq!(parse_overlay_base(yaml, 1), None);
+    }
+
+    #[test]
+    fn write_arm_le_elf_is_elf32_arm() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("ov.bin.elf");
+        write_arm_le_elf(b"\x00\x00\xa0\xe1", 0x020b_fec0, &dest).unwrap();
+        let b = std::fs::read(&dest).unwrap();
+        assert_eq!(&b[0..4], b"\x7fELF");
+        assert_eq!(b[4], 1);
+        assert_eq!(b[5], 1);
+        assert_eq!(&b[18..20], &40u16.to_le_bytes());
+        assert_eq!(&b[24..28], &0x020b_fec0u32.to_le_bytes());
+        assert_eq!(&b[0x1000..0x1004], b"\x00\x00\xa0\xe1");
+    }
+
+    #[test]
+    fn ida_mcp_block_overlay_elf_and_base() {
+        let project = sample_project();
+        let mut fn_ = sample_fn();
+        fn_.module = "ov005".into();
+        fn_.addr = 0x020c_16e4;
+        fn_.id = "ov005:0x020c16e4".into();
+        let dir = tempfile::tempdir().unwrap();
+        let ovdir = dir.path().join("extracted/dsd/arm9_overlays");
+        std::fs::create_dir_all(&ovdir).unwrap();
+        std::fs::write(
+            ovdir.join("overlays.yaml"),
+            "overlays:\n  - id: 5\n    base_address: 34340544\n",
+        )
+        .unwrap();
+        std::fs::write(ovdir.join("ov005.bin"), b"\x00\x00\xa0\xe1").unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            local_repo: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_, None)], &opts);
+        assert!(text.contains("image_base=0x020bfec0"));
+        assert!(text.contains("file_offset=0x1824"));
+        assert!(text.contains("idb_open THIS FILE:"));
+        assert!(text.contains("ov005.elf"));
+        assert!(text.contains("RAW overlay .bin"));
+        assert!(dir.path().join("extracted/ida/ov005.elf").is_file());
+        assert!(text.contains("WRONG ISA") || text.contains("WRONG processor"));
     }
 
     #[test]
