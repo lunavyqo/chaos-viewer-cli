@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Overlay IDA no longer guesses Thumb** — the first `ovNNN.elf` wrapper had
+  the ROM load address but no `$a`/`$t` mapping symbols or function names, so
+  Hex-Rays often emitted `JUMPOUT` and `define_code` ate 2 bytes. Chaos now
+  rewrites those ELFs with ARM maps (and `symbols.txt` `STT_FUNC` entries),
+  and deletes a sibling `*.elf.i64` so a poisoned Thumb IDB is not reused.
+
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
   nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load

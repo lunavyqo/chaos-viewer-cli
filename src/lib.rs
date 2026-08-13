@@ -8,6 +8,7 @@ pub mod cpp_migrate;
 pub mod discover;
 pub mod grok_launch;
 pub mod http;
+pub mod ida_elf;
 pub mod langmode;
 pub mod load;
 pub mod prioritize;

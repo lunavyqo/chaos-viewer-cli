@@ -284,42 +284,7 @@ fn overlay_raw_bin(repo: &Path, n: u32, module: &str) -> Option<PathBuf> {
     None
 }
 
-/// Minimal ELF32 ARM LE ET_EXEC so IDA's ELF loader picks ARM + `base`.
-pub fn write_arm_le_elf(payload: &[u8], base: u32, dest: &Path) -> std::io::Result<()> {
-    const HDR: usize = 52;
-    const PH: usize = 32;
-    const ALIGN: usize = 0x1000;
-    let mut buf = vec![0u8; ALIGN + payload.len()];
-    buf[0..4].copy_from_slice(b"\x7fELF");
-    buf[4] = 1;
-    buf[5] = 1;
-    buf[6] = 1;
-    buf[16..18].copy_from_slice(&2u16.to_le_bytes());
-    buf[18..20].copy_from_slice(&40u16.to_le_bytes());
-    buf[20..24].copy_from_slice(&1u32.to_le_bytes());
-    buf[24..28].copy_from_slice(&base.to_le_bytes());
-    buf[28..32].copy_from_slice(&(HDR as u32).to_le_bytes());
-    buf[36..40].copy_from_slice(&0x0500_0000u32.to_le_bytes());
-    buf[40..42].copy_from_slice(&(HDR as u16).to_le_bytes());
-    buf[42..44].copy_from_slice(&(PH as u16).to_le_bytes());
-    buf[44..46].copy_from_slice(&1u16.to_le_bytes());
-    buf[46..48].copy_from_slice(&40u16.to_le_bytes());
-    let o = HDR;
-    buf[o..o + 4].copy_from_slice(&1u32.to_le_bytes());
-    buf[o + 4..o + 8].copy_from_slice(&(ALIGN as u32).to_le_bytes());
-    buf[o + 8..o + 12].copy_from_slice(&base.to_le_bytes());
-    buf[o + 12..o + 16].copy_from_slice(&base.to_le_bytes());
-    let sz = payload.len() as u32;
-    buf[o + 16..o + 20].copy_from_slice(&sz.to_le_bytes());
-    buf[o + 20..o + 24].copy_from_slice(&sz.to_le_bytes());
-    buf[o + 24..o + 28].copy_from_slice(&5u32.to_le_bytes());
-    buf[o + 28..o + 32].copy_from_slice(&(ALIGN as u32).to_le_bytes());
-    buf[ALIGN..].copy_from_slice(payload);
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(dest, &buf)
-}
+pub use crate::ida_elf::write_arm_le_elf;
 
 /// Write `extracted/ida/<module>.elf` at the overlay ROM load address if missing/stale.
 pub fn ensure_overlay_elf(repo: &Path, module: &str, n: u32, base: u32) -> Option<PathBuf> {
@@ -330,9 +295,15 @@ pub fn ensure_overlay_elf(repo: &Path, module: &str, n: u32, base: u32) -> Optio
         (Err(_), _) => true,
         _ => false,
     };
-    if stale {
+    let needs_maps = match std::fs::read(&dest) {
+        Ok(b) => crate::ida_elf::elf_needs_arm_maps(&b),
+        Err(_) => true,
+    };
+    if stale || needs_maps {
         let payload = std::fs::read(&src).ok()?;
-        write_arm_le_elf(&payload, base, &dest).ok()?;
+        let funcs = crate::ida_elf::load_overlay_syms(repo, module, n);
+        crate::ida_elf::write_arm_le_elf_with_syms(&payload, base, &dest, &funcs).ok()?;
+        crate::ida_elf::purge_ida_sidecars(&dest);
     }
     if dest.is_file() {
         Some(dest.canonicalize().unwrap_or(dest))
@@ -1021,7 +992,11 @@ extracted/arm9_dec.bin (base 0x02004000). Never idb_open a raw overlay \
 idb_open or idb_list>). Paths and filenames are NOT valid as database=. \
 Every later IDA call needs that same database= id. If warmup imagebase \
 is 0x0: delete any sibling *.bin.i64 (poisoned raw-bin IDB), open the \
-.elf instead, and only then fall back to decompile(file_offset)."
+.elf instead, and only then fall back to decompile(file_offset). \
+If decompile returns JUMPOUT or Thumb (ANDS/PUSH.W) at an ARM addr: \
+close the session, delete extracted/ida/<module>.elf.i64 (and .id0/.id1 \
+sidecars) from a pre-map ELF open, then idb_open the .elf again. Chaos \
+rewrites overlay ELFs with $a/$t mapping symbols so a fresh open is ARM."
                 .into(),
         );
         lines.push(
@@ -1646,6 +1621,46 @@ mod tests {
         assert_eq!(&b[18..20], &40u16.to_le_bytes());
         assert_eq!(&b[24..28], &0x020b_fec0u32.to_le_bytes());
         assert_eq!(&b[0x1000..0x1004], b"\x00\x00\xa0\xe1");
+        let shoff = u32::from_le_bytes(b[32..36].try_into().unwrap());
+        assert_ne!(shoff, 0, "section headers required for $a maps");
+        assert!(b.windows(3).any(|w| w == b"$a\0"));
+    }
+
+    #[test]
+    fn ensure_overlay_elf_rewrites_sectionless_wrapper() {
+        let dir = tempfile::tempdir().unwrap();
+        let ovdir = dir.path().join("extracted/dsd/arm9_overlays");
+        std::fs::create_dir_all(&ovdir).unwrap();
+        std::fs::write(ovdir.join("ov005.bin"), b"\x00\x00\xa0\xe1").unwrap();
+        let ida = dir.path().join("extracted/ida");
+        std::fs::create_dir_all(&ida).unwrap();
+        // Plant the old PH-only ELF plus a poisoned IDB sidecar.
+        write_arm_le_elf(b"\x00\x00\xa0\xe1", 0x020b_fec0, &ida.join("ov005.elf")).unwrap();
+        // Downgrade to section-less (old format) by zeroing e_shoff and
+        // chopping after the payload so elf_needs_arm_maps trips.
+        let mut old = std::fs::read(ida.join("ov005.elf")).unwrap();
+        old[32..36].copy_from_slice(&0u32.to_le_bytes());
+        old.truncate(0x1004);
+        std::fs::write(ida.join("ov005.elf"), &old).unwrap();
+        std::fs::write(ida.join("ov005.elf.i64"), b"poison").unwrap();
+        let cfg = dir.path().join("config/arm9/overlays/ov005");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(
+            cfg.join("symbols.txt"),
+            "func_ov005_020bfec0 kind:function(arm,size=0x4) addr:0x020bfec0\n",
+        )
+        .unwrap();
+        let out = ensure_overlay_elf(dir.path(), "ov005", 5, 0x020b_fec0).unwrap();
+        let neu = std::fs::read(&out).unwrap();
+        assert!(!crate::ida_elf::elf_needs_arm_maps(&neu));
+        assert!(neu.windows(3).any(|w| w == b"$a\0"));
+        assert!(neu
+            .windows(b"func_ov005_020bfec0".len())
+            .any(|w| w == b"func_ov005_020bfec0"));
+        assert!(
+            !ida.join("ov005.elf.i64").exists(),
+            "poisoned IDB must be dropped"
+        );
     }
 
     #[test]

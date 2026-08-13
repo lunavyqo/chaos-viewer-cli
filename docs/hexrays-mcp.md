@@ -49,10 +49,14 @@ not a reason to skip.
    `idb_open` **cannot** set processor or image base.
    - arm9 → `extracted/arm9_dec.bin` (base **`0x02004000`**)  
    - overlay → **`extracted/ida/ovNNN.elf`** (Chaos writes this ARM ELF at the
-     ROM load address from `overlays.yaml`). **Do not** open a raw overlay
+     ROM load address from `overlays.yaml`, with `$a`/`$t` mapping symbols and
+     function names from `symbols.txt`). **Do not** open a raw overlay
      `.bin` — IDA loads it at `0x0` as the wrong ISA; `define_code` /
      `decompile` fail. Delete any sibling `*.bin.i64` from a raw open
-     (poisoned).  
+     (poisoned). If `decompile` returns `JUMPOUT` or Thumb at an ARM
+     address, close the session and delete `extracted/ida/<module>.elf.i64`
+     (and `.id0`/`.id1` sidecars) — that IDB was analysed before the maps
+     existed. The next `idb_open` of the `.elf` is ARM.  
 3. `decompile(ROM addr, database=<session id from idb_open>)`  
    Paths are **not** valid as `database=`. Every later IDA call needs that id.
    If warmup `imagebase` is `0x0`, decompile the **file offset**
