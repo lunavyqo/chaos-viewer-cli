@@ -57,6 +57,9 @@ not a reason to skip.
    Paths are **not** valid as `database=`. Every later IDA call needs that id.
    If warmup `imagebase` is `0x0`, decompile the **file offset**
    (`addr - image_base`) only as a last resort.
+4. First `decompile` is a guess. If the C is mushy, fix bounds/types then
+   `force_recompile` + `decompile` again. Hex-Rays is a helper — still rewrite
+   and verify; do not only massage decompiler C.
 
 ## Dumps (`hexrays_out/`)
 

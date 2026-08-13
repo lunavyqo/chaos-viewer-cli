@@ -1062,8 +1062,18 @@ is 0x0: delete any sibling *.bin.i64 (poisoned raw-bin IDB), open the \
                 .into(),
         );
         lines.push(
-            "       4. Treat that Hex-Rays C as a scaffold only — REWRITE until \
-verify MATCH. Never bank decompiler C as-is. Do not grind on IDA listing."
+            "       4. First decompile() is a guess on the current IDB — there is \
+no quality slider. If the C is mushy AND typing would help: define_func \
+(correct bounds), set_type / declare_type (prototype, structs), then \
+force_recompile and decompile again. Skip that loop when the first C is \
+already a usable scaffold."
+                .into(),
+        );
+        lines.push(
+            "       5. Hex-Rays is a helper, not the matcher. Do NOT only massage \
+decompiler C. Use TARGET DISASSEMBLY, sibling, your own rewrite, and \
+verify. Bank only what verify says MATCH. Never bank decompiler C as-is. \
+Do not grind on IDA listing."
                 .into(),
         );
         lines.push(
@@ -1134,6 +1144,8 @@ fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
          {raw_warn}\
          preferred_session_id={module}\n\
          then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)  ← Hex-Rays C\n\
+         If first C is mushy: types/bounds → force_recompile → decompile again.\n\
+         Helper only — do not only use Hex-Rays; rewrite yourself and verify.\n\
          Do not pass a file path as database=.\n\
          Do NOT write IDA / Hex-Rays / MCP / decompiler into MATCH_RESULT.note or other results.",
         module = fn_.module,
@@ -1621,6 +1633,8 @@ mod tests {
         assert!(text.contains("int hx(void)"));
         assert!(text.contains("LIVE HEX-RAYS C"));
         assert!(text.contains("NOT IDA disassembly"));
+        assert!(text.contains("force_recompile"));
+        assert!(text.contains("Hex-Rays is a helper, not the matcher"));
         assert!(text.contains("idb_list() empty is NORMAL"));
         assert!(text.contains("Stopping after an empty"));
         assert!(text.contains("database=<session id"));
