@@ -126,7 +126,7 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 | **Grok Build** (default) | `grok` | `--fullscreen` + bootstrap; opt-in headless via `grok_mode` |
 | **Codex** | `codex` | `codex -C <repo> "<bootstrap>"` |
 | **Claude Code** | `claude` | `claude --add-dir <repo> "<bootstrap>"` |
-| **Cursor CLI** | `cursor-agent` | `cd <repo> && cursor-agent "<bootstrap>"` |
+| **Cursor CLI** | `cursor-agent` | `cd <repo> && cursor-agent --approve-mcps --trust "<bootstrap>"` (IDA MCP via `~/.cursor/mcp.json`, not Grok’s config) |
 | **Antigravity** | `agy` | `agy --add-dir <repo> --prompt-interactive "<bootstrap>"` |
 
 Set the **local decomp path** so tools run in the right tree:

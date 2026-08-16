@@ -35,8 +35,23 @@ grok mcp add ida -- uv run idalib-mcp --stdio
 grok mcp doctor ida
 ```
 
-Chaos **`g`** starts `grok`, which reads `~/.grok/config.toml`, so those tools
-show up in the match session.
+Chaos **`g`** starts the selected agent. **Grok** reads `~/.grok/config.toml`.
+**Cursor CLI** does **not** — it only loads `~/.cursor/mcp.json` (or a
+project `.cursor/mcp.json`). Put the same `ida` stdio server there:
+
+```json
+{
+  "mcpServers": {
+    "ida": {
+      "command": "/Users/YOU/.local/share/ida-pro-mcp/bin/python",
+      "args": ["-m", "ida_pro_mcp.idalib_supervisor", "--stdio"]
+    }
+  }
+}
+```
+
+Then `cursor-agent mcp list` should show `ida: ready`. Chaos launches Cursor
+with `--approve-mcps` so that server is loaded.
 
 Typical agent calls (stock prompt now spells this out):
 
