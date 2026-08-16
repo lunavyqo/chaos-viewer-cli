@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cursor CLI agent** — Prompt **`g`** / **`Shift+g`** can launch
+  `cursor-agent` (install: `curl https://cursor.com/install -fsSL | bash`).
+  Config: `default_agent = "cursor"`, `cursor_bin`, `cursor_extra_args`.
+
 - **Hex-Rays + IDA MCP** — decompiler toggle **`h`** covers live Hex-Rays MCP
   (agent `decompile` / `idb_open` when Grok has MCP) **and** dumped
   `hexrays_out/0x….c` (preferred over `ghidra_out`). Docs:

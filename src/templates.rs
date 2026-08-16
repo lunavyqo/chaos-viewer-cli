@@ -43,7 +43,7 @@ pub struct UserConfig {
     /// Last / preferred project profile id (`projects.toml`).
     #[serde(default)]
     pub active_project: Option<String>,
-    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `antigravity`.
+    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `cursor` | `antigravity`.
     #[serde(default)]
     pub default_agent: Option<String>,
     /// Path or name of the Grok Build binary (`grok`). Empty = PATH / `~/.grok/bin/grok`.
@@ -58,6 +58,9 @@ pub struct UserConfig {
     /// Path or name of the Antigravity CLI (`agy`).
     #[serde(default)]
     pub antigravity_bin: Option<String>,
+    /// Path or name of the Cursor CLI (`cursor-agent`).
+    #[serde(default)]
+    pub cursor_bin: Option<String>,
     /// `interactive` (Grok TUI, default) or `run` (headless `--prompt-file`). Grok only.
     #[serde(default)]
     pub grok_mode: Option<String>,
@@ -73,6 +76,9 @@ pub struct UserConfig {
     /// Extra CLI args for Antigravity.
     #[serde(default)]
     pub antigravity_extra_args: Vec<String>,
+    /// Extra CLI args for Cursor CLI (`cursor-agent`).
+    #[serde(default)]
+    pub cursor_extra_args: Vec<String>,
     /// Fallback local decomp path when the active project has no `local_repo`.
     #[serde(default)]
     pub grok_default_repo: Option<String>,

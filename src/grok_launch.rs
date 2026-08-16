@@ -1,6 +1,7 @@
 //! Launch coding-agent CLIs with a chaos match prompt in a **separate terminal**.
 //!
-//! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Antigravity** (`agy`).
+//! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Cursor CLI**
+//! (`cursor-agent`), **Antigravity** (`agy`).
 //! Chaos stays open. Each agent gets an explicit local repo path + prompt preamble.
 //!
 //! By default each launch creates an **isolated git worktree** under
@@ -28,14 +29,16 @@ pub enum AgentKind {
     Grok,
     Codex,
     Claude,
+    Cursor,
     Antigravity,
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 4] = [
+    pub const ALL: [AgentKind; 5] = [
         AgentKind::Grok,
         AgentKind::Codex,
         AgentKind::Claude,
+        AgentKind::Cursor,
         AgentKind::Antigravity,
     ];
 
@@ -44,6 +47,7 @@ impl AgentKind {
             "grok" | "grok-build" | "xai" => Some(Self::Grok),
             "codex" | "openai-codex" | "oai" => Some(Self::Codex),
             "claude" | "claude-code" | "anthropic" => Some(Self::Claude),
+            "cursor" | "cursor-agent" | "cursor-cli" => Some(Self::Cursor),
             "antigravity" | "agy" | "anti-gravity" => Some(Self::Antigravity),
             _ => None,
         }
@@ -54,6 +58,7 @@ impl AgentKind {
             Self::Grok => "grok",
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Cursor => "cursor",
             Self::Antigravity => "antigravity",
         }
     }
@@ -63,6 +68,7 @@ impl AgentKind {
             Self::Grok => "Grok Build",
             Self::Codex => "Codex",
             Self::Claude => "Claude Code",
+            Self::Cursor => "Cursor CLI",
             Self::Antigravity => "Antigravity",
         }
     }
@@ -72,6 +78,7 @@ impl AgentKind {
             Self::Grok => "grok",
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Cursor => "cursor-agent",
             Self::Antigravity => "agy",
         }
     }
@@ -82,6 +89,7 @@ impl AgentKind {
             Self::Grok => &["grok", "agent"],
             Self::Codex => &["codex"],
             Self::Claude => &["claude"],
+            Self::Cursor => &["cursor-agent"],
             Self::Antigravity => &["agy", "antigravity"],
         }
     }
@@ -181,6 +189,7 @@ pub fn find_agent_bin(agent: AgentKind, override_path: Option<&str>) -> Result<P
                     home.join(".npm-global/bin/claude"),
                 ]
             }
+            AgentKind::Cursor => vec![home.join(".local/bin/cursor-agent")],
             AgentKind::Antigravity => {
                 vec![
                     home.join(".local/bin/agy"),
@@ -639,6 +648,15 @@ pub fn agent_shell_command(
             if let Some(c) = cwd {
                 cmd.push_str(" --add-dir ");
                 cmd.push_str(&shell_single_quote(&c.display().to_string()));
+            }
+            cmd.push(' ');
+            cmd.push_str(&shell_single_quote(&boot));
+        }
+        AgentKind::Cursor => {
+            // cursor-agent [prompt] — interactive TUI; cwd via shell `cd`
+            for a in extra_args {
+                cmd.push(' ');
+                cmd.push_str(&shell_single_quote(a));
             }
             cmd.push(' ');
             cmd.push_str(&shell_single_quote(&boot));
@@ -1121,6 +1139,8 @@ mod tests {
         assert_eq!(AgentKind::parse("codex"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("claude-code"), Some(AgentKind::Claude));
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
+        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("cursor"), Some(AgentKind::Cursor));
         assert_eq!(AgentKind::default(), AgentKind::Grok);
     }
 
@@ -1205,6 +1225,21 @@ mod tests {
         );
         assert!(agy.contains("--prompt-interactive"));
         assert!(agy.contains("exec "));
+
+        let cursor = agent_shell_command(
+            AgentKind::Cursor,
+            Path::new("/usr/bin/cursor-agent"),
+            p,
+            Some(cwd),
+            &[],
+            GrokLaunchMode::Interactive,
+        );
+        assert!(cursor.contains("cd '/repo'"));
+        assert!(cursor.contains("exec "));
+        assert!(cursor.contains("cursor-agent"));
+        assert!(cursor.contains("/tmp/p.md"));
+        assert!(!cursor.contains("--prompt-file"));
+        assert!(!cursor.contains("--print"));
     }
 
     #[test]
