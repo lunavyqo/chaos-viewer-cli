@@ -653,7 +653,14 @@ pub fn agent_shell_command(
             cmd.push_str(&shell_single_quote(&boot));
         }
         AgentKind::Cursor => {
-            // cursor-agent [prompt] — interactive TUI; cwd via shell `cd`
+            // cursor-agent [prompt] — interactive TUI; cwd via shell `cd`.
+            // Approve MCP so ~/.cursor/mcp.json (IDA / Hex-Rays) loads without a prompt.
+            if !extra_args.iter().any(|a| a == "--approve-mcps") {
+                cmd.push_str(" --approve-mcps");
+            }
+            if !extra_args.iter().any(|a| a == "--trust") {
+                cmd.push_str(" --trust");
+            }
             for a in extra_args {
                 cmd.push(' ');
                 cmd.push_str(&shell_single_quote(a));
@@ -1237,6 +1244,8 @@ mod tests {
         assert!(cursor.contains("cd '/repo'"));
         assert!(cursor.contains("exec "));
         assert!(cursor.contains("cursor-agent"));
+        assert!(cursor.contains("--approve-mcps"));
+        assert!(cursor.contains("--trust"));
         assert!(cursor.contains("/tmp/p.md"));
         assert!(!cursor.contains("--prompt-file"));
         assert!(!cursor.contains("--print"));

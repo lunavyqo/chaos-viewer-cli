@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cursor launches with MCP approved** — `cursor-agent` gets `--approve-mcps
+  --trust` so `~/.cursor/mcp.json` (IDA / Hex-Rays) loads. Cursor does not
+  read Grok’s `~/.grok/config.toml`.
+
 - **Agent worktrees stay in `local_repo/.chaos-worktrees/`** — isolated
   `g` / mass-batcher checkouts no longer spawn under `$TMPDIR`. The folder
   is listed in the decomp's `.git/info/exclude` so it does not show up in
