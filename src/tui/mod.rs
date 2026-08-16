@@ -1062,7 +1062,8 @@ PROMPT
   + / =       new empty batch after active
   c           copy active-batch prompt
   g           launch default agent — one window per non-empty batch
-  Shift+g     agent picker · enter launch all · d set default · esc close
+  Shift+g     agent picker (Grok / Codex / Claude / Cursor / Antigravity)
+              enter launch all · d set default · esc close
   Shift+b     clear ALL batches
   Shift+Del   clear active slot only
   stock prompts always include provenance / attempt tree (experimental merged)
@@ -3213,6 +3214,7 @@ Add functions with b on Overview or Priorities \
             AgentKind::Grok => cfg.grok_bin.as_deref(),
             AgentKind::Codex => cfg.codex_bin.as_deref(),
             AgentKind::Claude => cfg.claude_bin.as_deref(),
+            AgentKind::Cursor => cfg.cursor_bin.as_deref(),
             AgentKind::Antigravity => cfg.antigravity_bin.as_deref(),
         }
         .map(str::trim)
@@ -3225,6 +3227,7 @@ Add functions with b on Overview or Priorities \
             AgentKind::Grok => cfg.grok_extra_args.as_slice(),
             AgentKind::Codex => cfg.codex_extra_args.as_slice(),
             AgentKind::Claude => cfg.claude_extra_args.as_slice(),
+            AgentKind::Cursor => cfg.cursor_extra_args.as_slice(),
             AgentKind::Antigravity => cfg.antigravity_extra_args.as_slice(),
         }
     }
@@ -4494,7 +4497,7 @@ chaos projects local-repo <id> /path/to/decomp \
 
     fn draw_agent_picker_overlay(&self, f: &mut Frame, area: Rect) {
         let w = area.width.saturating_sub(10).min(56);
-        let h = area.height.saturating_sub(6).min(14);
+        let h = area.height.saturating_sub(6).min(15);
         let x = area.x + (area.width.saturating_sub(w)) / 2;
         let y = area.y + (area.height.saturating_sub(h)) / 2;
         let rect = Rect::new(x, y, w, h);

@@ -47,7 +47,7 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,
-  **`g`** / **`Shift+g`** to launch **Grok / Codex / Claude / Antigravity** —
+  **`g`** / **`Shift+g`** to launch **Grok / Codex / Claude / Cursor / Antigravity** —
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `chaos-viewer` = match + provenance /
