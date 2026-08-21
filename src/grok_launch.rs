@@ -1,7 +1,7 @@
 //! Launch coding-agent CLIs with a chaos match prompt in a **separate terminal**.
 //!
 //! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Cursor CLI**
-//! (`cursor-agent`), **Antigravity** (`agy`).
+//! (`cursor-agent`), **OpenCode** (`opencode`), **Antigravity** (`agy`).
 //! Chaos stays open. Each agent gets an explicit local repo path + prompt preamble.
 //!
 //! By default each launch creates an **isolated git worktree** under
@@ -30,15 +30,17 @@ pub enum AgentKind {
     Codex,
     Claude,
     Cursor,
+    OpenCode,
     Antigravity,
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 5] = [
+    pub const ALL: [AgentKind; 6] = [
         AgentKind::Grok,
         AgentKind::Codex,
         AgentKind::Claude,
         AgentKind::Cursor,
+        AgentKind::OpenCode,
         AgentKind::Antigravity,
     ];
 
@@ -48,6 +50,7 @@ impl AgentKind {
             "codex" | "openai-codex" | "oai" => Some(Self::Codex),
             "claude" | "claude-code" | "anthropic" => Some(Self::Claude),
             "cursor" | "cursor-agent" | "cursor-cli" => Some(Self::Cursor),
+            "opencode" | "open-code" | "sst" => Some(Self::OpenCode),
             "antigravity" | "agy" | "anti-gravity" => Some(Self::Antigravity),
             _ => None,
         }
@@ -59,6 +62,7 @@ impl AgentKind {
             Self::Codex => "codex",
             Self::Claude => "claude",
             Self::Cursor => "cursor",
+            Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
         }
     }
@@ -69,6 +73,7 @@ impl AgentKind {
             Self::Codex => "Codex",
             Self::Claude => "Claude Code",
             Self::Cursor => "Cursor CLI",
+            Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity",
         }
     }
@@ -79,6 +84,7 @@ impl AgentKind {
             Self::Codex => "codex",
             Self::Claude => "claude",
             Self::Cursor => "cursor-agent",
+            Self::OpenCode => "opencode",
             Self::Antigravity => "agy",
         }
     }
@@ -90,6 +96,7 @@ impl AgentKind {
             Self::Codex => &["codex"],
             Self::Claude => &["claude"],
             Self::Cursor => &["cursor-agent"],
+            Self::OpenCode => &["opencode"],
             Self::Antigravity => &["agy", "antigravity"],
         }
     }
@@ -190,6 +197,10 @@ pub fn find_agent_bin(agent: AgentKind, override_path: Option<&str>) -> Result<P
                 ]
             }
             AgentKind::Cursor => vec![home.join(".local/bin/cursor-agent")],
+            AgentKind::OpenCode => vec![
+                home.join(".opencode/bin/opencode"),
+                home.join(".local/bin/opencode"),
+            ],
             AgentKind::Antigravity => {
                 vec![
                     home.join(".local/bin/agy"),
@@ -666,6 +677,19 @@ pub fn agent_shell_command(
                 cmd.push_str(&shell_single_quote(a));
             }
             cmd.push(' ');
+            cmd.push_str(&shell_single_quote(&boot));
+        }
+        AgentKind::OpenCode => {
+            // opencode --prompt <boot> --auto — TUI; cwd via shell `cd`.
+            // --auto so MCP / tool permissions are not blocked.
+            if !extra_args.iter().any(|a| a == "--auto") {
+                cmd.push_str(" --auto");
+            }
+            for a in extra_args {
+                cmd.push(' ');
+                cmd.push_str(&shell_single_quote(a));
+            }
+            cmd.push_str(" --prompt ");
             cmd.push_str(&shell_single_quote(&boot));
         }
         AgentKind::Antigravity => {
@@ -1148,6 +1172,7 @@ mod tests {
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
         assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::Cursor));
         assert_eq!(AgentKind::parse("cursor"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("opencode"), Some(AgentKind::OpenCode));
         assert_eq!(AgentKind::default(), AgentKind::Grok);
     }
 
@@ -1249,6 +1274,22 @@ mod tests {
         assert!(cursor.contains("/tmp/p.md"));
         assert!(!cursor.contains("--prompt-file"));
         assert!(!cursor.contains("--print"));
+
+        let oc = agent_shell_command(
+            AgentKind::OpenCode,
+            Path::new("/usr/bin/opencode"),
+            p,
+            Some(cwd),
+            &[],
+            GrokLaunchMode::Interactive,
+        );
+        assert!(oc.contains("cd '/repo'"));
+        assert!(oc.contains("exec "));
+        assert!(oc.contains("opencode"));
+        assert!(oc.contains("--auto"));
+        assert!(oc.contains("--prompt "));
+        assert!(oc.contains("/tmp/p.md"));
+        assert!(!oc.contains("--prompt-file"));
     }
 
     #[test]

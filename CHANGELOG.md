@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **OpenCode agent** — Prompt **`g`** / **`Shift+g`** can launch `opencode`
+  (`--auto --prompt`). IDA MCP goes in `~/.config/opencode/opencode.json`
+  (not Grok/Cursor config). Config: `default_agent = "opencode"`,
+  `opencode_bin`, `opencode_extra_args`.
+
 - **Cursor CLI agent** — Prompt **`g`** / **`Shift+g`** can launch
   `cursor-agent` (install: `curl https://cursor.com/install -fsSL | bash`).
   Config: `default_agent = "cursor"`, `cursor_bin`, `cursor_extra_args`.

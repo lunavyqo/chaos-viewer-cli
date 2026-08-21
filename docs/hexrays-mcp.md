@@ -53,6 +53,30 @@ project `.cursor/mcp.json`). Put the same `ida` stdio server there:
 Then `cursor-agent mcp list` should show `ida: ready`. Chaos launches Cursor
 with `--approve-mcps` so that server is loaded.
 
+**OpenCode** loads `~/.config/opencode/opencode.json` (not Grok or Cursor). Example:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "ida": {
+      "type": "local",
+      "command": [
+        "/Users/YOU/.local/share/ida-pro-mcp/bin/python",
+        "-m",
+        "ida_pro_mcp.idalib_supervisor",
+        "--stdio"
+      ],
+      "enabled": true,
+      "timeout": 120000
+    }
+  }
+}
+```
+
+`opencode mcp list` should show `ida`. Chaos launches OpenCode with `--auto`
+so tool/MCP permissions are not blocked.
+
 Typical agent calls (stock prompt now spells this out):
 
 `idb_list()` **empty is normal**. idalib-mcp starts with no database. That is

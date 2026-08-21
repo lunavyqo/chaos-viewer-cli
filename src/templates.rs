@@ -43,7 +43,7 @@ pub struct UserConfig {
     /// Last / preferred project profile id (`projects.toml`).
     #[serde(default)]
     pub active_project: Option<String>,
-    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `cursor` | `antigravity`.
+    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `cursor` | `opencode` | `antigravity`.
     #[serde(default)]
     pub default_agent: Option<String>,
     /// Path or name of the Grok Build binary (`grok`). Empty = PATH / `~/.grok/bin/grok`.
@@ -79,6 +79,12 @@ pub struct UserConfig {
     /// Extra CLI args for Cursor CLI (`cursor-agent`).
     #[serde(default)]
     pub cursor_extra_args: Vec<String>,
+    /// Path or name of the OpenCode CLI (`opencode`).
+    #[serde(default)]
+    pub opencode_bin: Option<String>,
+    /// Extra CLI args for OpenCode.
+    #[serde(default)]
+    pub opencode_extra_args: Vec<String>,
     /// Fallback local decomp path when the active project has no `local_repo`.
     #[serde(default)]
     pub grok_default_repo: Option<String>,
@@ -206,6 +212,7 @@ pub const PROVENANCE_HARNESS_PRESETS: &[&str] = &[
     "cursor-agent",
     "claude-code",
     "codex",
+    "opencode",
     "antigravity",
     "manual",
 ];
