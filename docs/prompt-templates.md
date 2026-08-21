@@ -41,10 +41,10 @@ On the **Prompt** page (`4`):
 | `Shift+t` | Save current as default |
 | `m` | **Model picker** (fixed list, like agent picker) → prefills `matchProvenance.model` |
 | `y` | Cycle **reasoning** level: `high` → `medium` → `low` → `none` |
-| `w` | Cycle **harness** preset: `grok-build` · `cursor-agent` · `claude-code` · `codex` · `antigravity` · `manual` |
+| `w` | Cycle **harness** preset: `grok-build` · `cursor-agent` · `claude-code` · `codex` · `opencode` · `antigravity` · `manual` |
 | `c` | Copy rendered prompt |
 | `g` | Launch the **default** coding agent in a new terminal (chaos stays open) |
-| `Shift+g` | **Agent picker**: Grok / Codex / Claude / Cursor / Antigravity · enter launch · **`d`** set default |
+| `Shift+g` | **Agent picker**: Grok / Codex / Claude / Cursor / OpenCode / Antigravity · enter launch · **`d`** set default |
 | `d` | Toggle **stored near-miss drafts** (details `draft` and/or local `nearmiss/db.jsonl`) — off = ignore them |
 | `h` | Toggle **decompiler** (Hex-Rays dump, Ghidra dump, live IDA MCP) |
 
@@ -127,6 +127,7 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 | **Codex** | `codex` | `codex -C <repo> "<bootstrap>"` |
 | **Claude Code** | `claude` | `claude --add-dir <repo> "<bootstrap>"` |
 | **Cursor CLI** | `cursor-agent` | `cd <repo> && cursor-agent --approve-mcps --trust "<bootstrap>"` (IDA MCP via `~/.cursor/mcp.json`, not Grok’s config) |
+| **OpenCode** | `opencode` | `cd <repo> && opencode --auto --prompt "<bootstrap>"` (IDA MCP via `~/.config/opencode/opencode.json`) |
 | **Antigravity** | `agy` | `agy --add-dir <repo> --prompt-interactive "<bootstrap>"` |
 
 Set the **local decomp path** so tools run in the right tree:
@@ -144,17 +145,19 @@ Resolution order for repo cwd + prompt preamble:
 Optional keys in `~/.config/chaos/config.toml`:
 
 ```toml
-default_agent = "grok"            # grok | codex | claude | cursor | antigravity  (`g` uses this)
+default_agent = "grok"            # grok | codex | claude | cursor | opencode | antigravity
 grok_bin = "grok"
 codex_bin = "codex"
 claude_bin = "claude"
 cursor_bin = "cursor-agent"
+opencode_bin = "opencode"
 antigravity_bin = "agy"
 grok_mode = "interactive"         # Grok only: interactive | run (headless)
 grok_extra_args = []
 codex_extra_args = []
 claude_extra_args = []
 cursor_extra_args = []
+opencode_extra_args = []
 antigravity_extra_args = []
 grok_default_repo = "~/src/my-decomp"
 grok_terminal = "auto"            # auto | terminal | iterm | linux | windows
