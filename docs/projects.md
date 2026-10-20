@@ -52,13 +52,15 @@ When you press **`g`** (or launch agents from the mass batcher), chaos does **no
 point every window at `local_repo` itself. By default it runs:
 
 ```text
-git -C <local_repo> worktree add --detach $TMPDIR/chaos-agent-<batch>-<pid>-<ms>
+git -C <local_repo> worktree add --detach <local_repo>/.chaos-worktrees/chaos-agent-<batch>-<pid>-<ms>
 ```
 
 and puts that path in the prompt as **LOCAL DECOMP REPOSITORY**. Each agent
 window gets its own directory so concurrent sessions cannot `git checkout`
 each other off a branch. `extracted/` and `build/` are symlinked from the
-primary clone when present.
+primary clone when present. Chaos appends `.chaos-worktrees/` to the
+primary's **`.git/info/exclude`** (local only, not committed) so the folder
+does not junk `git status`.
 
 | Control | Effect |
 |---|---|
@@ -72,7 +74,8 @@ Clean up stale worktrees when finished (optional):
 ```bash
 git -C ~/path/to/decomp worktree list
 git -C ~/path/to/decomp worktree prune
-# or: git worktree remove /tmp/chaos-agent-...
+# or: git -C ~/path/to/decomp worktree remove --force .chaos-worktrees/chaos-agent-...
+# or wipe leftovers: rm -rf ~/path/to/decomp/.chaos-worktrees
 ```
 
 ### Local config overlays atlas project metadata

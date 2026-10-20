@@ -41,12 +41,12 @@ On the **Prompt** page (`4`):
 | `Shift+t` | Save current as default |
 | `m` | **Model picker** (fixed list, like agent picker) → prefills `matchProvenance.model` |
 | `y` | Cycle **reasoning** level: `high` → `medium` → `low` → `none` |
-| `w` | Cycle **harness** preset: `grok-build` · `cursor-agent` · `claude-code` · `codex` · `antigravity` · `manual` |
+| `w` | Cycle **harness** preset: `grok-build` · `cursor-agent` · `claude-code` · `codex` · `opencode` · `antigravity` · `manual` |
 | `c` | Copy rendered prompt |
 | `g` | Launch the **default** coding agent in a new terminal (chaos stays open) |
-| `Shift+g` | **Agent picker**: Grok / Codex / Claude / Antigravity · enter launch · **`d`** set default |
+| `Shift+g` | **Agent picker**: Grok / Codex / Claude / Cursor / OpenCode / Antigravity · enter launch · **`d`** set default |
 | `d` | Toggle **stored near-miss drafts** (details `draft` and/or local `nearmiss/db.jsonl`) — off = ignore them |
-| `h` | Toggle **Ghidra C draft** (from `local_repo/ghidra_out` or detail draft) |
+| `h` | Toggle **decompiler** (Hex-Rays dump, Ghidra dump, live IDA MCP) |
 
 ### Provenance pickers (MATCH_RESULT)
 
@@ -85,18 +85,20 @@ template manually.
 non-empty fields when present. Update that JSON (or regenerate the atlas) when
 the decomp changes its matching pin.
 
-**Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally Ghidra off
-(`h`), so the prompt is disasm + verify only.
+**Fresh matching (no existing C):** turn **drafts off** (`d`) and optionally decompiler
+off (`h`), so the prompt is disasm + verify only.
 
-Ghidra scaffolds (optional): dump with the decomp’s `tools/ghidra_dump.py`, then set
-`local_repo` so chaos finds `ghidra_out/`. CLI:
+Decompiler scaffolds: Hex-Rays dumps in `hexrays_out/` (preferred) and/or Ghidra
+`ghidra_out/` (see [`hexrays-mcp.md`](hexrays-mcp.md)). Live IDA MCP is better
+when the launched agent has `decompile`. Toggle both with **`h`**. CLI:
 
 ```bash
 chaos prompt --id '…'                 # drafts + Ghidra on by default
 chaos prompt --id '…' --no-drafts     # ignore stored near-miss C
 # Local tip C (sm64ds-shaped): set CHAOS_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
-chaos prompt --id '…' --no-ghidra     # ignore Ghidra scaffolds
+chaos prompt --id '…' --no-ghidra     # ignore Hex-Rays + Ghidra + IDA MCP decompile
 chaos prompt --id '…' --ghidra-dir PATH
+chaos prompt --id '…' --hexrays-dir PATH
 # One-off notes at the end (no new template; this process only — not saved):
 chaos prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
 chaos prompt --id '…' -A "…"          # short form; alias --quick-addition
@@ -124,6 +126,8 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 | **Grok Build** (default) | `grok` | `--fullscreen` + bootstrap; opt-in headless via `grok_mode` |
 | **Codex** | `codex` | `codex -C <repo> "<bootstrap>"` |
 | **Claude Code** | `claude` | `claude --add-dir <repo> "<bootstrap>"` |
+| **Cursor CLI** | `cursor-agent` | `cd <repo> && cursor-agent --approve-mcps --trust "<bootstrap>"` (IDA MCP via `~/.cursor/mcp.json`, not Grok’s config) |
+| **OpenCode** | `opencode` | `cd <repo> && opencode --auto --prompt "<bootstrap>"` (IDA MCP via `~/.config/opencode/opencode.json`) |
 | **Antigravity** | `agy` | `agy --add-dir <repo> --prompt-interactive "<bootstrap>"` |
 
 Set the **local decomp path** so tools run in the right tree:
@@ -141,15 +145,19 @@ Resolution order for repo cwd + prompt preamble:
 Optional keys in `~/.config/chaos/config.toml`:
 
 ```toml
-default_agent = "grok"            # grok | codex | claude | antigravity  (`g` uses this)
+default_agent = "grok"            # grok | codex | claude | cursor | opencode | antigravity
 grok_bin = "grok"
 codex_bin = "codex"
 claude_bin = "claude"
+cursor_bin = "cursor-agent"
+opencode_bin = "opencode"
 antigravity_bin = "agy"
 grok_mode = "interactive"         # Grok only: interactive | run (headless)
 grok_extra_args = []
 codex_extra_args = []
 claude_extra_args = []
+cursor_extra_args = []
+opencode_extra_args = []
 antigravity_extra_args = []
 grok_default_repo = "~/src/my-decomp"
 grok_terminal = "auto"            # auto | terminal | iterm | linux | windows

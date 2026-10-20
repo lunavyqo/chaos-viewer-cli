@@ -508,7 +508,7 @@ struct App {
     prompt_template_id: String,
     /// Attach stored near-miss / NONMATCHING C drafts to prompts (from details).
     include_near_miss_draft: bool,
-    /// Attach Ghidra decompiler C to prompts when available (local ghidra_out / detail).
+    /// Attach decompiler C (Hex-Rays dump / Ghidra dump / IDA MCP) when on.
     include_ghidra_draft: bool,
     /// Session-only text appended to prompts (Prompt **`a`**). Never written to disk.
     prompt_quick_addition: String,
@@ -1062,14 +1062,16 @@ PROMPT
               model / reasoning / harness are saved in config.toml and prefilled
               into MATCH_RESULT so you do not retype them each try
   d           toggle stored near-miss / NONMATCHING drafts in prompt (off = disasm only)
-  h           toggle Ghidra C draft in prompt (from local_repo/ghidra_out or details)
+  h           toggle decompiler C: Hex-Rays dump (hexrays_out) + Ghidra (ghidra_out)
+              + live IDA/Hex-Rays MCP decompile when the launched agent has MCP
   a           quick addition — type free text appended to the end of the prompt
               session RAM only (never saved to config/disk); empty + enter clears
   , / .       previous / next batch (Prompt rebuilds for the active slot)
   + / =       new empty batch after active
   c           copy active-batch prompt
   g           launch default agent — one window per non-empty batch
-  Shift+g     agent picker · enter launch all · d set default · esc close
+  Shift+g     agent picker (Grok / Codex / Claude / Cursor / OpenCode / Antigravity)
+              enter launch all · d set default · esc close
   Shift+b     clear ALL batches
   Shift+Del   clear active slot only
   stock prompts always include provenance / attempt tree (experimental merged)
@@ -2670,6 +2672,31 @@ or Discord: DM bot `key` · enter when ready"
     /// An empty batch never falls back to the Overview cursor — that was
     /// surprising and made it look like a random function was "in the prompt".
     /// Add with `b` on Overview/Priorities/Detail first.
+    /// Prefer `local_repo/hexrays_out`, then `$CHAOS_HEXRAYS_DIR`, then `./hexrays_out`.
+    fn resolve_hexrays_dir(&self) -> Option<std::path::PathBuf> {
+        if let Ok(p) = std::env::var("CHAOS_HEXRAYS_DIR") {
+            let pb = std::path::PathBuf::from(p);
+            if pb.is_dir() {
+                return Some(pb);
+            }
+        }
+        if let Some(id) = self.project_store.active_id.as_ref() {
+            if let Some(prof) = self.project_store.get(id) {
+                if let Some(repo) = prof.local_repo.as_ref() {
+                    let d = expand_user_path_tui(repo).join("hexrays_out");
+                    if d.is_dir() {
+                        return Some(d);
+                    }
+                }
+            }
+        }
+        let local = std::path::PathBuf::from("hexrays_out");
+        if local.is_dir() {
+            return Some(local);
+        }
+        None
+    }
+
     /// Prefer active project's `local_repo/ghidra_out`, then env, then `./ghidra_out`.
     fn resolve_ghidra_dir(&self) -> Option<std::path::PathBuf> {
         if let Ok(p) = std::env::var("CHAOS_GHIDRA_DIR") {
@@ -2737,6 +2764,7 @@ or Discord: DM bot `key` · enter when ready"
             include_near_miss_draft: self.include_near_miss_draft,
             include_ghidra_draft: self.include_ghidra_draft,
             ghidra_dir: self.resolve_ghidra_dir(),
+            hexrays_dir: self.resolve_hexrays_dir(),
             local_repo: self.resolve_local_repo(),
             provenance_model: Some(self.template_store.provenance_model().to_string()),
             provenance_reasoning: Some(self.template_store.provenance_reasoning().to_string()),
@@ -3194,6 +3222,8 @@ Add functions with b on Overview or Priorities \
             AgentKind::Grok => cfg.grok_bin.as_deref(),
             AgentKind::Codex => cfg.codex_bin.as_deref(),
             AgentKind::Claude => cfg.claude_bin.as_deref(),
+            AgentKind::Cursor => cfg.cursor_bin.as_deref(),
+            AgentKind::OpenCode => cfg.opencode_bin.as_deref(),
             AgentKind::Antigravity => cfg.antigravity_bin.as_deref(),
         }
         .map(str::trim)
@@ -3206,6 +3236,8 @@ Add functions with b on Overview or Priorities \
             AgentKind::Grok => cfg.grok_extra_args.as_slice(),
             AgentKind::Codex => cfg.codex_extra_args.as_slice(),
             AgentKind::Claude => cfg.claude_extra_args.as_slice(),
+            AgentKind::Cursor => cfg.cursor_extra_args.as_slice(),
+            AgentKind::OpenCode => cfg.opencode_extra_args.as_slice(),
             AgentKind::Antigravity => cfg.antigravity_extra_args.as_slice(),
         }
     }
@@ -4098,23 +4130,25 @@ chaos projects local-repo <id> /path/to/decomp \
                 self.status = if self.include_near_miss_draft {
                     "Near-miss drafts ON · stored NONMATCHING C included when present".into()
                 } else {
-                    "Near-miss drafts OFF · matching from disasm (and Ghidra if h on) only".into()
+                    "Near-miss drafts OFF · matching from disasm (and decompiler if h on) only"
+                        .into()
                 };
             }
             KeyCode::Char('h') if self.screen == Screen::Prompt => {
                 self.include_ghidra_draft = !self.include_ghidra_draft;
                 self.rebuild_prompt().await;
-                let dir = self.resolve_ghidra_dir();
+                let g = self.resolve_ghidra_dir();
+                let hx = self.resolve_hexrays_dir();
                 self.status = if self.include_ghidra_draft {
-                    match dir {
-                        Some(p) => format!("Ghidra draft ON · {}", p.display()),
-                        None => {
-                            "Ghidra draft ON · no ghidra_out found (set local_repo or CHAOS_GHIDRA_DIR)"
-                                .into()
-                        }
-                    }
+                    format!(
+                        "Decompiler ON · Hex-Rays dump {} · Ghidra dump {} · IDA MCP if grok has it",
+                        hx.map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "none".into()),
+                        g.map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "none".into()),
+                    )
                 } else {
-                    "Ghidra draft OFF".into()
+                    "Decompiler OFF (Hex-Rays dump + Ghidra + IDA MCP decompile forbidden)".into()
                 };
             }
             KeyCode::Char('m') if self.screen == Screen::Prompt => {
@@ -4473,7 +4507,7 @@ chaos projects local-repo <id> /path/to/decomp \
 
     fn draw_agent_picker_overlay(&self, f: &mut Frame, area: Rect) {
         let w = area.width.saturating_sub(10).min(56);
-        let h = area.height.saturating_sub(6).min(14);
+        let h = area.height.saturating_sub(6).min(16);
         let x = area.x + (area.width.saturating_sub(w)) / 2;
         let y = area.y + (area.height.saturating_sub(h)) / 2;
         let rect = Rect::new(x, y, w, h);
@@ -5354,7 +5388,7 @@ chaos projects local-repo <id> /path/to/decomp \
                 "note:on"
             };
             format!(
-                " Prompt  ·  {}  ·  batch {}  ·  model:{}  think:{}  harness:{}  ·  drafts:{}  Ghidra:{}  ·  {add_bit} (a)  ·  m/y/w  ·  g · c ",
+                " Prompt  ·  {}  ·  batch {}  ·  model:{}  think:{}  harness:{}  ·  drafts:{}  decompiler:{}  ·  {add_bit} (a)  ·  m/y/w  ·  g · c ",
                 self.prompt_template_label(),
                 self.batch_summary(),
                 self.template_store.provenance_model(),

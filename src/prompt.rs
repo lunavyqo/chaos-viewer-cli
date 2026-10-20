@@ -27,13 +27,15 @@ pub struct PromptOptions {
     /// When true, attach a stored near-miss / NONMATCHING C draft from details
     /// and/or local `nearmiss/db.jsonl` (not Ghidra). Default **true**.
     pub include_near_miss_draft: bool,
-    /// When true, attach a Ghidra decompiler C scaffold (local `ghidra_out/` and/or
-    /// a detail draft tagged as GHIDRA SCAFFOLD). Default **true** — no-op when
-    /// no draft is available.
+    /// When true, attach decompiler C (Hex-Rays `hexrays_out/` and/or Ghidra
+    /// `ghidra_out/` / GHIDRA SCAFFOLD) and allow live IDA/Hex-Rays MCP.
+    /// Default **true** — no-op when nothing is found.
     pub include_ghidra_draft: bool,
-    /// Directory of `0xXXXXXXXX.c` files (default: search `ghidra_out` under
+    /// Directory of `0xXXXXXXXX.c` Ghidra dumps (default: `ghidra_out` under
     /// `local_repo` / cwd when building from the TUI).
     pub ghidra_dir: Option<PathBuf>,
+    /// Directory of `0xXXXXXXXX.c` Hex-Rays dumps (default: `hexrays_out`).
+    pub hexrays_dir: Option<PathBuf>,
     /// Decomp checkout root (`local_repo`). Used to read `nearmiss/db.jsonl`
     /// tip C when details are missing or stale.
     pub local_repo: Option<PathBuf>,
@@ -60,6 +62,7 @@ impl Default for PromptOptions {
             include_near_miss_draft: true,
             include_ghidra_draft: true,
             ghidra_dir: None,
+            hexrays_dir: None,
             local_repo: None,
             provenance_model: None,
             provenance_reasoning: None,
@@ -103,8 +106,22 @@ pub fn is_ghidra_scaffold_text(s: &str) -> bool {
         || head.contains("/* The decompiler")
 }
 
+/// True if text looks like a Hex-Rays / IDA dump (not a human near-miss).
+pub fn is_hexrays_scaffold_text(s: &str) -> bool {
+    let head = s.chars().take(400).collect::<String>();
+    head.contains("HEXRAYS SCAFFOLD")
+        || head.contains("HEX-RAYS SCAFFOLD")
+        || head.contains("Hex-Rays")
+        || head.contains("hexrays")
+}
+
 /// Load `ghidra_out/0x{addr:08x}.c` (and a few name variants).
 pub fn load_ghidra_draft_file(dir: &Path, addr: u64) -> Option<String> {
+    load_decomp_dump_file(dir, addr)
+}
+
+/// Load a dumped decompiler C file (`0xADDR.c` name variants).
+pub fn load_decomp_dump_file(dir: &Path, addr: u64) -> Option<String> {
     if !dir.is_dir() {
         return None;
     }
@@ -134,13 +151,210 @@ pub fn resolve_ghidra_draft(
         return None;
     }
     if let Some(dir) = opts.ghidra_dir.as_ref() {
-        if let Some(text) = load_ghidra_draft_file(dir, fn_.addr) {
+        if let Some(text) = load_decomp_dump_file(dir, fn_.addr) {
             return Some(text);
         }
     }
     if let Some(draft) = det.and_then(|d| d.draft.as_ref()) {
         if is_ghidra_scaffold_text(draft) {
             return Some(draft.trim().to_string());
+        }
+    }
+    None
+}
+
+/// Resolve Hex-Rays dump C (`hexrays_out/0x….c`). Preferred over Ghidra when both exist.
+pub fn resolve_hexrays_draft(fn_: &ChaosFunction, opts: &PromptOptions) -> Option<String> {
+    if !opts.include_ghidra_draft {
+        return None;
+    }
+    let dir = opts.hexrays_dir.as_ref()?;
+    load_decomp_dump_file(dir, fn_.addr)
+}
+
+/// Overlay index from atlas module names (`ov001`, `ov29`, `overlay9_3`, `ovl12`).
+pub fn overlay_index(module: &str) -> Option<u32> {
+    let m = module.trim().to_ascii_lowercase();
+    let rest = m
+        .strip_prefix("overlay9_")
+        .or_else(|| m.strip_prefix("overlay_"))
+        .or_else(|| m.strip_prefix("ovl"))
+        .or_else(|| m.strip_prefix("ov"))?;
+    rest.trim_start_matches('_').parse().ok()
+}
+
+/// Relative `extracted/` candidates for `idb_open` (first existing file wins).
+/// Overlay ELFs (written by [`ensure_overlay_elf`]) come first: `idb_open` has
+/// no image-base/processor args, so a raw `.bin` loads at 0x0 as the wrong ISA
+/// and Hex-Rays cannot decompile it.
+pub fn ida_bin_candidates(module: &str) -> Vec<String> {
+    let m = module.trim();
+    if m.eq_ignore_ascii_case("arm9") {
+        return vec![
+            "extracted/arm9_dec.bin".into(),
+            "extracted/arm9.bin".into(),
+            "extracted/dsd/arm9/arm9.bin".into(),
+        ];
+    }
+    if m.eq_ignore_ascii_case("arm7") {
+        return vec!["extracted/arm7.bin".into()];
+    }
+    if let Some(n) = overlay_index(m) {
+        return vec![
+            format!("extracted/ida/{m}.elf"),
+            format!("extracted/ida/ov{n:03}.elf"),
+            format!("extracted/dsd/arm9_overlays/ov{n:03}.elf"),
+            format!("extracted/dsd/arm9_overlays/ov{n:03}.bin"),
+            format!("extracted/dsd/arm9_overlays/ov{n}.bin"),
+            format!("extracted/overlays/overlay_{n:04}.bin"),
+            format!("extracted/overlay9_{n:03}.bin"),
+            format!("extracted/overlay9_{n}.bin"),
+            format!("extracted/ov{n:03}.bin"),
+            format!("extracted/{m}.bin"),
+        ];
+    }
+    vec![
+        format!("extracted/{m}.bin"),
+        format!("extracted/{m}_dec.bin"),
+    ]
+}
+
+/// ROM load address for `module`, when it can be read from the checkout.
+/// arm9 is `0x02004000`. Overlays come from `extracted/dsd/arm9_overlays/overlays.yaml`.
+pub fn module_image_base(repo: &Path, module: &str) -> Option<u32> {
+    let m = module.trim();
+    if m.eq_ignore_ascii_case("arm9") {
+        return Some(0x0200_4000);
+    }
+    if m.eq_ignore_ascii_case("arm7") {
+        return Some(0x0238_0000);
+    }
+    let n = overlay_index(m)?;
+    overlay_base_from_yaml(repo, n)
+}
+
+fn overlay_base_from_yaml(repo: &Path, id: u32) -> Option<u32> {
+    const RELS: &[&str] = &[
+        "extracted/dsd/arm9_overlays/overlays.yaml",
+        "extracted/dsd/overlays.yaml",
+    ];
+    for rel in RELS {
+        let p = repo.join(rel);
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            if let Some(b) = parse_overlay_base(&text, id) {
+                return Some(b);
+            }
+        }
+    }
+    None
+}
+
+/// Scan dsd `overlays.yaml` for `id: N` / `base_address: <decimal>`.
+pub fn parse_overlay_base(yaml: &str, want: u32) -> Option<u32> {
+    let mut cur_id: Option<u32> = None;
+    for line in yaml.lines() {
+        let t = line.trim().trim_start_matches('-').trim();
+        if let Some(rest) = t.strip_prefix("id:") {
+            cur_id = rest.trim().parse().ok();
+        } else if let Some(rest) = t.strip_prefix("base_address:") {
+            if cur_id == Some(want) {
+                return rest.trim().parse().ok();
+            }
+        }
+    }
+    None
+}
+
+fn overlay_raw_bin(repo: &Path, n: u32, module: &str) -> Option<PathBuf> {
+    let cands = [
+        format!("extracted/dsd/arm9_overlays/ov{n:03}.bin"),
+        format!("extracted/dsd/arm9_overlays/ov{n}.bin"),
+        format!("extracted/overlays/overlay_{n:04}.bin"),
+        format!("extracted/overlay9_{n:03}.bin"),
+        format!("extracted/overlay9_{n}.bin"),
+        format!("extracted/ov{n:03}.bin"),
+        format!("extracted/{module}.bin"),
+    ];
+    for rel in cands {
+        let p = repo.join(&rel);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Minimal ELF32 ARM LE ET_EXEC so IDA's ELF loader picks ARM + `base`.
+pub fn write_arm_le_elf(payload: &[u8], base: u32, dest: &Path) -> std::io::Result<()> {
+    const HDR: usize = 52;
+    const PH: usize = 32;
+    const ALIGN: usize = 0x1000;
+    let mut buf = vec![0u8; ALIGN + payload.len()];
+    buf[0..4].copy_from_slice(b"\x7fELF");
+    buf[4] = 1;
+    buf[5] = 1;
+    buf[6] = 1;
+    buf[16..18].copy_from_slice(&2u16.to_le_bytes());
+    buf[18..20].copy_from_slice(&40u16.to_le_bytes());
+    buf[20..24].copy_from_slice(&1u32.to_le_bytes());
+    buf[24..28].copy_from_slice(&base.to_le_bytes());
+    buf[28..32].copy_from_slice(&(HDR as u32).to_le_bytes());
+    buf[36..40].copy_from_slice(&0x0500_0000u32.to_le_bytes());
+    buf[40..42].copy_from_slice(&(HDR as u16).to_le_bytes());
+    buf[42..44].copy_from_slice(&(PH as u16).to_le_bytes());
+    buf[44..46].copy_from_slice(&1u16.to_le_bytes());
+    buf[46..48].copy_from_slice(&40u16.to_le_bytes());
+    let o = HDR;
+    buf[o..o + 4].copy_from_slice(&1u32.to_le_bytes());
+    buf[o + 4..o + 8].copy_from_slice(&(ALIGN as u32).to_le_bytes());
+    buf[o + 8..o + 12].copy_from_slice(&base.to_le_bytes());
+    buf[o + 12..o + 16].copy_from_slice(&base.to_le_bytes());
+    let sz = payload.len() as u32;
+    buf[o + 16..o + 20].copy_from_slice(&sz.to_le_bytes());
+    buf[o + 20..o + 24].copy_from_slice(&sz.to_le_bytes());
+    buf[o + 24..o + 28].copy_from_slice(&5u32.to_le_bytes());
+    buf[o + 28..o + 32].copy_from_slice(&(ALIGN as u32).to_le_bytes());
+    buf[ALIGN..].copy_from_slice(payload);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(dest, &buf)
+}
+
+/// Write `extracted/ida/<module>.elf` at the overlay ROM load address if missing/stale.
+pub fn ensure_overlay_elf(repo: &Path, module: &str, n: u32, base: u32) -> Option<PathBuf> {
+    let src = overlay_raw_bin(repo, n, module)?;
+    let dest = repo.join(format!("extracted/ida/{module}.elf"));
+    let stale = match (std::fs::metadata(&dest), std::fs::metadata(&src)) {
+        (Ok(d), Ok(s)) => d.modified().ok() < s.modified().ok(),
+        (Err(_), _) => true,
+        _ => false,
+    };
+    if stale {
+        let payload = std::fs::read(&src).ok()?;
+        write_arm_le_elf(&payload, base, &dest).ok()?;
+    }
+    if dest.is_file() {
+        Some(dest.canonicalize().unwrap_or(dest))
+    } else {
+        None
+    }
+}
+
+/// First existing candidate under `repo`, if any.
+/// Overlays: write/reuse an ARM ELF wrapper so `idb_open` gets the ROM VA.
+pub fn resolve_ida_bin(repo: &Path, module: &str) -> Option<PathBuf> {
+    if let Some(n) = overlay_index(module) {
+        if let Some(base) = module_image_base(repo, module) {
+            if let Some(p) = ensure_overlay_elf(repo, module, n, base) {
+                return Some(p);
+            }
+        }
+    }
+    for rel in ida_bin_candidates(module) {
+        let p = repo.join(&rel);
+        if p.is_file() {
+            return Some(p.canonicalize().unwrap_or(p));
         }
     }
     None
@@ -483,7 +697,8 @@ fn prompt_provenance_block(
     };
     // Pre-fill from what THIS prompt actually included (agent should correct if unused).
     let used_near_miss = resolve_near_miss_draft(fn_, det, opts).is_some();
-    let used_ghidra = resolve_ghidra_draft(fn_, det, opts).is_some();
+    let used_ghidra = resolve_hexrays_draft(fn_, opts).is_some()
+        || resolve_ghidra_draft(fn_, det, opts).is_some();
     let base_kind = if used_near_miss && used_ghidra {
         "mixed"
     } else if used_near_miss {
@@ -559,7 +774,7 @@ MATCH_RESULT:
   divergences: null             # int instruction divergence, or null if un scored
   prevBestDivergences: null     # best known before this try, if any
   improvedNearMiss: false       # true only if divergences < prevBestDivergences
-  note: ""                      # short note: what changed vs parent (settings, idea)
+  note: ""                      # what changed vs parent (regs, types, idea). NEVER name IDA / Hex-Rays / MCP / decompiler
   # If near_miss and you have a draft (path or inline for the operator):
   # nearMiss:
   #   divergences: <int>
@@ -653,10 +868,11 @@ BEFORE YOU FINISH
     AI model + reasoning + harness. That is NOT a new try and does NOT replace
     log_attempt for the session. If bank is only fan-out JSON verify, use
     stamp_provenance when present.
-11. Open a PR when matched; PR author should match `author`.
-    If an OPEN (unmerged) PR already exists from this author/name/fork, do NOT
-    open another — update that PR (push to its branch, add the match, resolve
-    conflicts with the default branch). New PR only when none is open yet.
+11. PRs: always **draft**, two tracks (see PR POLICY below). PR author = `author`.
+    MATCH (`match:` title) = byte-identical src/ only. PROGRESS (`wip:` title) =
+    near-miss C + try/attempt logs only. Reuse only an existing **draft** on
+    that track. Never push to a ready/non-draft PR. If the only PR on a track
+    is ready (not draft), open a **new draft** — do not add to the ready one.
 12. Before / while working: pull the latest changes, review, and work from there.
     Assume all local files are stale until you have pulled and reviewed.
 13. Claims + cleanup (same as default footer — still required here):
@@ -666,18 +882,56 @@ BEFORE YOU FINISH
       did **not** match.
     - On exit without MATCH: release API locks / mark CLAIMS.md released.
     - Tree-kill any permuter / grind processes you started. Do not leave workers.
+14. Results stay tool-silent. MATCH_RESULT.note, log_attempt notes, PR title/body,
+    and claim notes must NOT mention IDA, Hex-Rays, idalib, MCP, idb_open,
+    decompile, or "decompiler". usedGhidraDraft already records that source.
+    Write about the C change only.
 
 Refuse to claim "matched" without verify succeeding.
 Never skip logging a failed/empty try — it is a leaf on the tree.
 Never reuse attemptId. Never key history by function name alone — use functionId.
 Never skip CLAIMS.md / permuter shutdown because the try failed.
 Never unclaim a function you matched byte-identical.
+Never mention IDA / Hex-Rays / MCP / decompiler in notes or other results.
 "#,
         author_rule = author_rule,
         session_scope = session_scope,
         batch_size = batch_size,
     ));
     lines
+}
+
+/// Draft PR rules: two tracks (matches vs near-miss/try logs), reuse within a track.
+fn pr_policy_block(author: &str, github_target: &str) -> String {
+    format!(
+        "PR POLICY (two draft tracks — never mix files):\n\
+         Every new PR MUST be a **draft** (`gh pr create --draft`). Do not mark \
+ready-for-review unless the operator asks.\n\
+         Fork if needed and open against the default branch{github_target}.\n\
+         \n\
+         Reuse is DRAFT-ONLY. A ready / non-draft PR (GitHub \"Open\", isDraft=false) \
+is sealed — do NOT push, add commits, or pile more matches/logs onto it, even if \
+it is still unmerged. Check `isDraft` / `gh pr view --json isDraft`.\n\
+         \n\
+         1) MATCH track — only verified byte-identical matches (banked src/ C). \
+Title MUST start with `match:` (note compiler pin + function address). \
+Reuse: if you already have an unmerged **draft** PR titled `match:`* from \
+this author/name (\"{author}\" / your fork), do NOT open another match draft. \
+Push onto that draft branch, add the new match(es), resolve conflicts with the \
+default branch. If the only `match:` PR is ready (not draft), open a **new \
+draft** — do not add to the ready PR.\n\
+         \n\
+         2) PROGRESS track — near-miss C, NONMATCHING, nearmiss/db.jsonl, \
+match_attempts.jsonl / try logs (no MATCH src/). Title MUST start with `wip:`. \
+Reuse: if you already have an unmerged **draft** PR titled `wip:`* from this \
+author/fork, do NOT open another progress draft. Push tips/logs onto that draft \
+branch. If the only `wip:` PR is ready (not draft), open a **new draft** — do \
+not add to the ready PR.\n\
+         \n\
+         Never put a match on a `wip:` PR. Never put try logs or near-misses on a \
+`match:` PR. Never add to a ready PR. PR author should match `author`. Land \
+progress (`wip:`) even when this session did not MATCH."
+    )
 }
 
 /// Template fill matching web `fillTemplate` placeholders exactly.
@@ -737,20 +991,20 @@ fn draft_policy_block(opts: &PromptOptions) -> String {
     } else {
         "Near-miss / NONMATCHING: NOT included + YOU MUST NOT USE (forbidden on disk too)"
     };
-    let ghidra_line = if opts.include_ghidra_draft {
-        "Ghidra scaffolds:        INCLUDE when available + YOU MUST USE (allowed)"
+    let decomp_line = if opts.include_ghidra_draft {
+        "Decompiler (Hex-Rays C / Ghidra C): INCLUDE + YOU MUST USE (allowed)"
     } else {
-        "Ghidra scaffolds:        NOT included + YOU MUST NOT USE (forbidden on disk too)"
+        "Decompiler (Hex-Rays C / Ghidra C): OFF + YOU MUST NOT USE"
     };
     let mut lines = vec![
         "======================================================================".into(),
         "DRAFT POLICY (operator toggles — two effects each)".into(),
         "======================================================================".into(),
-        "1) PROMPT BODY: near-miss / Ghidra C is either INCLUDED below or NOT.".into(),
+        "1) PROMPT BODY: near-miss / decompiler C is either INCLUDED below or NOT.".into(),
         "2) WORK RULES: you MUST / MUST NOT use those sources (including local files).".into(),
         String::new(),
         near_line.into(),
-        ghidra_line.into(),
+        decomp_line.into(),
         String::new(),
     ];
     if opts.include_near_miss_draft {
@@ -768,15 +1022,71 @@ src/** NONMATCHING, scratch/, or similar tips — even if the repo has them."
         );
     }
     if opts.include_ghidra_draft {
+        lines.push("DECOMPILER ON (two ways — use both when you can):".into());
         lines.push(
-            "GHIDRA ON: Prefer blocks marked \"GHIDRA … INCLUDED\". Local ghidra_out/ OK \
-as extra hint. Rewrite until verify MATCH; never bank decompiler C as-is."
+            "  A) LIVE HEX-RAYS C (same job as Ghidra — REQUIRED when MCP has \
+decompile). IDA is only the host that opens the binary (idb_open). \
+The product you must use is Hex-Rays C from decompile(), NOT IDA \
+disassembly. Do NOT call MCP disasm as a substitute — TARGET DISASSEMBLY \
+is already in this prompt."
+                .into(),
+        );
+        lines.push(
+            "     idb_list() empty is NORMAL. The host starts with no database. \
+That is NOT a reason to skip Hex-Rays. Stopping after an empty list \
+without idb_open + decompile is a failed step."
+                .into(),
+        );
+        lines.push("     Required sequence for EACH function in this prompt:".into());
+        lines.push(
+            "       1. idb_list() — if a session already covers this module, reuse it.".into(),
+        );
+        lines.push(
+            "       2. If empty or no session for this module: idb_open the file \
+named in the per-function IDA block (absolute path under LOCAL DECOMP \
+REPOSITORY; extracted/ may be a symlink). preferred_session_id = the \
+FUNCTION module name (arm9, ov001, …). idb_open has NO image_base / \
+processor args. Overlay RAW .bin files open at 0x0 as the WRONG ISA — \
+define_code and decompile then fail. Prefer extracted/ida/ovNNN.elf \
+(Chaos writes this ARM ELF at the ROM load address). arm9 → \
+extracted/arm9_dec.bin (base 0x02004000). Never idb_open a raw overlay \
+.bin when an .elf is listed."
+                .into(),
+        );
+        lines.push(
+            "       3. decompile(FUNCTION ROM addr, database=<session id from \
+idb_open or idb_list>) — this IS Hex-Rays C (use it like a Ghidra \
+scaffold). Paths are NOT valid as database=. If warmup imagebase \
+is 0x0: delete any sibling *.bin.i64 (poisoned raw-bin IDB), open the \
+.elf instead, and only then fall back to decompile(file_offset)."
+                .into(),
+        );
+        lines.push(
+            "       4. First decompile() is a guess on the current IDB — there is \
+no quality slider. If the C is mushy AND typing would help: define_func \
+(correct bounds), set_type / declare_type (prototype, structs), then \
+force_recompile and decompile again. Skip that loop when the first C is \
+already a usable scaffold."
+                .into(),
+        );
+        lines.push(
+            "       5. Hex-Rays is a helper, not the matcher. Do NOT only massage \
+decompiler C. Use TARGET DISASSEMBLY, sibling, your own rewrite, and \
+verify. Bank only what verify says MATCH. Never bank decompiler C as-is. \
+Do not grind on IDA listing."
+                .into(),
+        );
+        lines.push(
+            "  B) DUMPED FILES: Prefer blocks marked \"HEX-RAYS … INCLUDED\" \
+(hexrays_out/) then \"GHIDRA … INCLUDED\" (ghidra_out/). Same rewrite rule. \
+Dumps do not replace step A when MCP tools exist."
                 .into(),
         );
     } else {
         lines.push(
-            "GHIDRA OFF: No Ghidra C is pasted. Do NOT open ghidra_out/ or GHIDRA SCAFFOLD \
-files — even if present."
+            "DECOMPILER OFF: No Hex-Rays/Ghidra C is pasted. Do NOT call \
+decompile (Hex-Rays). Do NOT call MCP disasm as a stand-in. Do NOT open \
+hexrays_out/ or ghidra_out/ — even if present."
                 .into(),
         );
     }
@@ -788,6 +1098,63 @@ MATCH_RESULT usedNearMissDraft / usedGhidraDraft must match what you actually us
             .into(),
     );
     lines.join("\n")
+}
+
+/// Per-function IDA MCP checklist (empty `idb_list` is expected).
+fn ida_mcp_function_block(fn_: &ChaosFunction, opts: &PromptOptions) -> String {
+    let addr_plain = format!("0x{:x}", fn_.addr);
+    let addr_pad = format!("0x{:08x}", fn_.addr);
+    let cands = ida_bin_candidates(&fn_.module);
+    let base = opts
+        .local_repo
+        .as_ref()
+        .and_then(|repo| module_image_base(repo, &fn_.module));
+    let found = opts
+        .local_repo
+        .as_ref()
+        .and_then(|repo| resolve_ida_bin(repo, &fn_.module));
+    let open_line = if let Some(p) = found {
+        format!("  idb_open THIS FILE: {}", p.display())
+    } else {
+        format!("  idb_open first existing: {}", cands.join(" · "))
+    };
+    let loc_line = match base {
+        Some(b) => {
+            let off = fn_.addr.saturating_sub(b as u64);
+            format!(
+                "  image_base=0x{b:08x}  file_offset=0x{off:x}  \
+(decompile file_offset ONLY if warmup imagebase is 0x0)"
+            )
+        }
+        None => "  image_base=unknown (read extracted/dsd/arm9_overlays/overlays.yaml)".into(),
+    };
+    let raw_warn = if overlay_index(&fn_.module).is_some() {
+        "  RAW overlay .bin opens at 0x0 with the WRONG processor — do not open it.\n\
+         If a sibling *.bin.i64 exists from a previous raw open, DELETE it (poisoned).\n"
+    } else {
+        ""
+    };
+    format!(
+        "HEX-RAYS FOR THIS FUNCTION (decompile = Hex-Rays C; IDA only opens the file):\n\
+         idb_list empty is NORMAL — then you MUST idb_open, then decompile.\n\
+         Do NOT use MCP disasm — that is IDA listing, not Hex-Rays C.\n\
+         module={module}  addr={addr_plain} (also {addr_pad})\n\
+         {loc_line}\n\
+         {open_line}\n\
+         {raw_warn}\
+         preferred_session_id={module}\n\
+         then: decompile({addr_pad}, database=<session id from idb_open/idb_list>)  ← Hex-Rays C\n\
+         If first C is mushy: types/bounds → force_recompile → decompile again.\n\
+         Helper only — do not only use Hex-Rays; rewrite yourself and verify.\n\
+         Do not pass a file path as database=.\n\
+         Do NOT write IDA / Hex-Rays / MCP / decompiler into MATCH_RESULT.note or other results.",
+        module = fn_.module,
+        addr_plain = addr_plain,
+        addr_pad = addr_pad,
+        loc_line = loc_line,
+        open_line = open_line,
+        raw_warn = raw_warn,
+    )
 }
 
 /// Port of `promptSection(fn, det)` from chaos-viewer App.tsx.
@@ -880,7 +1247,34 @@ src/** NONMATCHING, scratch/, or other near-miss tips for this function even if 
         );
     }
 
-    // Optional Ghidra decompiler scaffold (local ghidra_out/ or tagged detail draft).
+    // Hex-Rays dump first (better ARM C), then Ghidra dump / tagged detail.
+    if let Some(hx) = resolve_hexrays_draft(fn_, opts) {
+        lines.push(String::new());
+        lines.push(
+            "HEX-RAYS DECOMPILER DRAFT — INCLUDED BELOW. USE IT for structure/types/callees \
+only (approximate — NOT a match). Still run live Hex-Rays decompile (idb_open if \
+idb_list is empty, then decompile) when those tools exist — live C is fresher. \
+REWRITE until verify MATCH."
+                .into(),
+        );
+        lines.push("```c".into());
+        lines.push(hx.trim_end().to_string());
+        lines.push("```".into());
+    } else if opts.include_ghidra_draft {
+        lines.push(String::new());
+        lines.push(
+            "HEX-RAYS DUMP: none attached (no hexrays_out/0x….c). That does not \
+excuse skipping MCP. If idb_list / idb_open / decompile exist, run the \
+required sequence for this addr (empty idb_list → idb_open → decompile)."
+                .into(),
+        );
+    }
+
+    if opts.include_ghidra_draft {
+        lines.push(String::new());
+        lines.push(ida_mcp_function_block(fn_, opts));
+    }
+
     if let Some(ghidra) = resolve_ghidra_draft(fn_, det, opts) {
         lines.push(String::new());
         lines.push(
@@ -899,8 +1293,8 @@ You may open local ghidra_out/0x….c for this addr if it exists; else ignore Gh
         );
     } else {
         lines.push(
-            "GHIDRA: DO NOT USE — scaffold not included below. Do NOT open ghidra_out/ or \
-GHIDRA SCAFFOLD files for this function even if present on disk."
+            "DECOMPILER: DO NOT USE — no Hex-Rays/Ghidra C below. Do NOT open hexrays_out/ \
+or ghidra_out/ or call decompile for this function."
                 .into(),
         );
     }
@@ -976,21 +1370,8 @@ fn prompt_footer(project: &ProjectConfig, n: usize, opts: &PromptOptions) -> Str
     lines.push(format!(
         "Matched means byte-identical - iterate until the verify command reports a MATCH{multi}."
     ));
-    lines.push(format!(
-        "When it matches, fork the repo and open a pull request{target} against its default branch"
-    ));
-    lines.push(
-        "(one function or a small related family per PR; note the compiler version and the function address)."
-            .into(),
-    );
     let author = operator_github_handle(opts);
-    lines.push(format!(
-        "PR reuse: if you already have an OPEN (not merged) pull request under the same \
-author/name (\"{author}\" / your fork), do NOT open another PR for more matches. \
-Push updates onto that existing PR branch, add the new function(s) there, and \
-resolve any merge conflicts with the default branch. Only open a new PR when you \
-have no open PR yet for this work."
-    ));
+    lines.push(pr_policy_block(&author, &target));
     lines.push(
         "Pull the latest changes, review, and work from there. Assume all local files \
 are stale until you have pulled and reviewed."
@@ -1226,6 +1607,138 @@ mod tests {
         };
         let text_off = build_builtin_prompt(&project, &[(fn_, None)], &opts_off);
         assert!(!text_off.contains("GHIDRA DECOMPILER DRAFT"));
+    }
+
+    #[test]
+    fn hexrays_dump_preferred_and_mcp_policy_when_decomp_on() {
+        let project = sample_project();
+        let fn_ = sample_fn();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(format!("0x{:08x}.c", fn_.addr));
+        std::fs::write(
+            &path,
+            "/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n",
+        )
+        .unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            hexrays_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_.clone(), None)], &opts);
+        assert!(is_hexrays_scaffold_text(
+            "/* HEXRAYS SCAFFOLD */\nint hx(void) { return 1; }\n"
+        ));
+        assert!(text.contains("HEX-RAYS DECOMPILER DRAFT"));
+        assert!(text.contains("int hx(void)"));
+        assert!(text.contains("LIVE HEX-RAYS C"));
+        assert!(text.contains("NOT IDA disassembly"));
+        assert!(text.contains("force_recompile"));
+        assert!(text.contains("Hex-Rays is a helper, not the matcher"));
+        assert!(text.contains("idb_list() empty is NORMAL"));
+        assert!(text.contains("Stopping after an empty"));
+        assert!(text.contains("database=<session id"));
+        assert!(text.contains("HEX-RAYS FOR THIS FUNCTION"));
+        assert!(text.contains("extracted/arm9_dec.bin"));
+        assert!(text.contains("Do NOT write IDA / Hex-Rays / MCP"));
+        assert!(text.contains("Results stay tool-silent"));
+
+        let off = PromptOptions {
+            include_ghidra_draft: false,
+            hexrays_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text_off = build_builtin_prompt(&project, &[(fn_, None)], &off);
+        assert!(!text_off.contains("HEX-RAYS DECOMPILER DRAFT"));
+        assert!(!text_off.contains("HEX-RAYS FOR THIS FUNCTION"));
+        assert!(text_off.contains("Do NOT call"));
+        assert!(text_off.contains("decompile (Hex-Rays)"));
+    }
+
+    #[test]
+    fn overlay_index_and_ida_bin_candidates() {
+        assert_eq!(overlay_index("ov001"), Some(1));
+        assert_eq!(overlay_index("ov29"), Some(29));
+        assert_eq!(overlay_index("overlay9_3"), Some(3));
+        assert_eq!(overlay_index("arm9"), None);
+        assert!(ida_bin_candidates("arm9").contains(&"extracted/arm9_dec.bin".into()));
+        assert!(ida_bin_candidates("ov001").contains(&"extracted/overlay9_001.bin".into()));
+        assert!(ida_bin_candidates("ov005").contains(&"extracted/ida/ov005.elf".into()));
+        assert!(
+            ida_bin_candidates("ov005").contains(&"extracted/dsd/arm9_overlays/ov005.bin".into())
+        );
+    }
+
+    #[test]
+    fn parse_overlay_base_reads_decimal_id() {
+        let yaml = "overlays:\n  - id: 5\n    base_address: 34340544\n";
+        assert_eq!(parse_overlay_base(yaml, 5), Some(0x020b_fec0));
+        assert_eq!(parse_overlay_base(yaml, 1), None);
+    }
+
+    #[test]
+    fn write_arm_le_elf_is_elf32_arm() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("ov.bin.elf");
+        write_arm_le_elf(b"\x00\x00\xa0\xe1", 0x020b_fec0, &dest).unwrap();
+        let b = std::fs::read(&dest).unwrap();
+        assert_eq!(&b[0..4], b"\x7fELF");
+        assert_eq!(b[4], 1);
+        assert_eq!(b[5], 1);
+        assert_eq!(&b[18..20], &40u16.to_le_bytes());
+        assert_eq!(&b[24..28], &0x020b_fec0u32.to_le_bytes());
+        assert_eq!(&b[0x1000..0x1004], b"\x00\x00\xa0\xe1");
+    }
+
+    #[test]
+    fn ida_mcp_block_overlay_elf_and_base() {
+        let project = sample_project();
+        let mut fn_ = sample_fn();
+        fn_.module = "ov005".into();
+        fn_.addr = 0x020c_16e4;
+        fn_.id = "ov005:0x020c16e4".into();
+        let dir = tempfile::tempdir().unwrap();
+        let ovdir = dir.path().join("extracted/dsd/arm9_overlays");
+        std::fs::create_dir_all(&ovdir).unwrap();
+        std::fs::write(
+            ovdir.join("overlays.yaml"),
+            "overlays:\n  - id: 5\n    base_address: 34340544\n",
+        )
+        .unwrap();
+        std::fs::write(ovdir.join("ov005.bin"), b"\x00\x00\xa0\xe1").unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            local_repo: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_, None)], &opts);
+        assert!(text.contains("image_base=0x020bfec0"));
+        assert!(text.contains("file_offset=0x1824"));
+        assert!(text.contains("idb_open THIS FILE:"));
+        assert!(text.contains("ov005.elf"));
+        assert!(text.contains("RAW overlay .bin"));
+        assert!(dir.path().join("extracted/ida/ov005.elf").is_file());
+        assert!(text.contains("WRONG ISA") || text.contains("WRONG processor"));
+    }
+
+    #[test]
+    fn ida_mcp_block_names_existing_bin() {
+        let project = sample_project();
+        let fn_ = sample_fn();
+        let dir = tempfile::tempdir().unwrap();
+        let extracted = dir.path().join("extracted");
+        std::fs::create_dir_all(&extracted).unwrap();
+        let bin = extracted.join("arm9_dec.bin");
+        std::fs::write(&bin, b"\x00").unwrap();
+        let opts = PromptOptions {
+            include_ghidra_draft: true,
+            local_repo: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let text = build_builtin_prompt(&project, &[(fn_, None)], &opts);
+        assert!(text.contains("idb_open THIS FILE:"));
+        assert!(text.contains("arm9_dec.bin"));
+        assert!(text.contains("idb_list empty is NORMAL"));
     }
 
     #[test]
@@ -1502,8 +2015,14 @@ mod tests {
         assert!(text.contains("TARGET DISASSEMBLY (annotated, callees resolved):"));
         assert!(text.contains("Rules: no ROM"));
         assert!(text.contains("Matched means byte-identical"));
-        assert!(text.contains("PR reuse"));
-        assert!(text.contains("do NOT open another PR"));
+        assert!(text.contains("PR POLICY"));
+        assert!(text.contains("gh pr create --draft"));
+        assert!(text.contains("do NOT open another match draft"));
+        assert!(text.contains("do NOT open another progress draft"));
+        assert!(text.contains("Reuse is DRAFT-ONLY"));
+        assert!(text.contains("Never add to a ready PR"));
+        assert!(text.contains("Title MUST start with `match:`"));
+        assert!(text.contains("Title MUST start with `wip:`"));
         assert!(text.contains("Pull the latest changes, review, and work from there"));
         assert!(text.contains("Assume all local files are stale"));
         // Provenance / attempt tree (now stock default)

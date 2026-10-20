@@ -279,6 +279,13 @@ replace log_attempt. Prefer when bank is fan-out only.",
         detect: &["ghidra_out"],
     },
     ToolCard {
+        name: "hexrays_out/",
+        category: ToolCategory::Optional,
+        summary: "Hex-Rays / IDA dumped C (folder; live MCP is separate).",
+        changes: "Approx C dumps; Prompt h prefers these over ghidra_out.",
+        detect: &["hexrays_out"],
+    },
+    ToolCard {
         name: "mwccarm/",
         category: ToolCategory::Core,
         summary: "Compiler toolchain used by match/bank (when present).",

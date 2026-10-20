@@ -43,7 +43,7 @@ pub struct UserConfig {
     /// Last / preferred project profile id (`projects.toml`).
     #[serde(default)]
     pub active_project: Option<String>,
-    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `antigravity`.
+    /// Default coding agent for **`g`**: `grok` | `codex` | `claude` | `cursor` | `opencode` | `antigravity`.
     #[serde(default)]
     pub default_agent: Option<String>,
     /// Path or name of the Grok Build binary (`grok`). Empty = PATH / `~/.grok/bin/grok`.
@@ -58,6 +58,9 @@ pub struct UserConfig {
     /// Path or name of the Antigravity CLI (`agy`).
     #[serde(default)]
     pub antigravity_bin: Option<String>,
+    /// Path or name of the Cursor CLI (`cursor-agent`).
+    #[serde(default)]
+    pub cursor_bin: Option<String>,
     /// `interactive` (Grok TUI, default) or `run` (headless `--prompt-file`). Grok only.
     #[serde(default)]
     pub grok_mode: Option<String>,
@@ -73,11 +76,20 @@ pub struct UserConfig {
     /// Extra CLI args for Antigravity.
     #[serde(default)]
     pub antigravity_extra_args: Vec<String>,
+    /// Extra CLI args for Cursor CLI (`cursor-agent`).
+    #[serde(default)]
+    pub cursor_extra_args: Vec<String>,
+    /// Path or name of the OpenCode CLI (`opencode`).
+    #[serde(default)]
+    pub opencode_bin: Option<String>,
+    /// Extra CLI args for OpenCode.
+    #[serde(default)]
+    pub opencode_extra_args: Vec<String>,
     /// Fallback local decomp path when the active project has no `local_repo`.
     #[serde(default)]
     pub grok_default_repo: Option<String>,
     /// When true (default), each agent launch gets a fresh `git worktree` under
-    /// `$TMPDIR/chaos-agent-*` so parallel mass-batcher windows do not share one
+    /// `<local_repo>/.chaos-worktrees/chaos-agent-*` so parallel mass-batcher windows do not share one
     /// checkout / branch. Override with env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
     #[serde(default = "default_true")]
     pub agent_isolate_worktrees: bool,
@@ -200,6 +212,7 @@ pub const PROVENANCE_HARNESS_PRESETS: &[&str] = &[
     "cursor-agent",
     "claude-code",
     "codex",
+    "opencode",
     "antigravity",
     "manual",
 ];
@@ -689,8 +702,10 @@ Rules: {{rules}}
 {{section_claims}}
 
 Matched means byte-identical - iterate until the verify command reports a MATCH.
-When it matches, fork the repo and open a pull request{{github_target}} against its default branch
-(one function or a small related family per PR; note the compiler version and the function address).
+When it matches, fork the repo and open a **draft** pull request{{github_target}} against its default branch
+(`gh pr create --draft`). Two tracks: `match:` PRs for byte-identical src/ only;
+`wip:` PRs for near-miss C and try/attempt logs. Reuse only an existing **draft**
+on that track; never add to a ready/non-draft PR; never mix tracks.
 
 {{near_miss_note}}
 """
@@ -740,7 +755,9 @@ FUNCTION: {name}   module: {module}   addr: 0x{addrHex}   size: {size}
 footer = """
 {section_claims}
 Rules: {rules}
-When it matches, open a PR{github_target}.
+When it matches, open a **draft** PR{github_target} (`gh pr create --draft`).
+`match:` track = verified matches only. `wip:` track = near-miss + try logs.
+Reuse only an existing **draft** on that track; never add to a ready PR.
 """
 "#;
     let _ = fs::write(path, example);

@@ -1,16 +1,20 @@
 //! Launch coding-agent CLIs with a chaos match prompt in a **separate terminal**.
 //!
-//! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Antigravity** (`agy`).
+//! Supported agents: **Grok Build**, **Codex**, **Claude Code**, **Cursor CLI**
+//! (`cursor-agent`), **OpenCode** (`opencode`), **Antigravity** (`agy`).
 //! Chaos stays open. Each agent gets an explicit local repo path + prompt preamble.
 //!
-//! By default each launch creates an **isolated git worktree** under `$TMPDIR/chaos-agent-*`
-//! from the project's `local_repo`, so mass-batcher parallel windows do not share one
-//! checkout or stomp each other's branches. Disable with
-//! `agent_isolate_worktrees = false` in `config.toml` or env `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+//! By default each launch creates an **isolated git worktree** under
+//! `<local_repo>/.chaos-worktrees/chaos-agent-*` so mass-batcher parallel
+//! windows do not share one checkout or stomp each other's branches. That
+//! folder is listed in the primary's `.git/info/exclude` (local only). Disable
+//! with `agent_isolate_worktrees = false` in `config.toml` or env
+//! `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
 //!
 //! Large prompts are written under CHAOS_HOME (`last-agent-prompt.md`).
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -25,14 +29,18 @@ pub enum AgentKind {
     Grok,
     Codex,
     Claude,
+    Cursor,
+    OpenCode,
     Antigravity,
 }
 
 impl AgentKind {
-    pub const ALL: [AgentKind; 4] = [
+    pub const ALL: [AgentKind; 6] = [
         AgentKind::Grok,
         AgentKind::Codex,
         AgentKind::Claude,
+        AgentKind::Cursor,
+        AgentKind::OpenCode,
         AgentKind::Antigravity,
     ];
 
@@ -41,6 +49,8 @@ impl AgentKind {
             "grok" | "grok-build" | "xai" => Some(Self::Grok),
             "codex" | "openai-codex" | "oai" => Some(Self::Codex),
             "claude" | "claude-code" | "anthropic" => Some(Self::Claude),
+            "cursor" | "cursor-agent" | "cursor-cli" => Some(Self::Cursor),
+            "opencode" | "open-code" | "sst" => Some(Self::OpenCode),
             "antigravity" | "agy" | "anti-gravity" => Some(Self::Antigravity),
             _ => None,
         }
@@ -51,6 +61,8 @@ impl AgentKind {
             Self::Grok => "grok",
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Cursor => "cursor",
+            Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
         }
     }
@@ -60,6 +72,8 @@ impl AgentKind {
             Self::Grok => "Grok Build",
             Self::Codex => "Codex",
             Self::Claude => "Claude Code",
+            Self::Cursor => "Cursor CLI",
+            Self::OpenCode => "OpenCode",
             Self::Antigravity => "Antigravity",
         }
     }
@@ -69,6 +83,8 @@ impl AgentKind {
             Self::Grok => "grok",
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Cursor => "cursor-agent",
+            Self::OpenCode => "opencode",
             Self::Antigravity => "agy",
         }
     }
@@ -79,6 +95,8 @@ impl AgentKind {
             Self::Grok => &["grok", "agent"],
             Self::Codex => &["codex"],
             Self::Claude => &["claude"],
+            Self::Cursor => &["cursor-agent"],
+            Self::OpenCode => &["opencode"],
             Self::Antigravity => &["agy", "antigravity"],
         }
     }
@@ -178,6 +196,11 @@ pub fn find_agent_bin(agent: AgentKind, override_path: Option<&str>) -> Result<P
                     home.join(".npm-global/bin/claude"),
                 ]
             }
+            AgentKind::Cursor => vec![home.join(".local/bin/cursor-agent")],
+            AgentKind::OpenCode => vec![
+                home.join(".opencode/bin/opencode"),
+                home.join(".local/bin/opencode"),
+            ],
             AgentKind::Antigravity => {
                 vec![
                     home.join(".local/bin/agy"),
@@ -357,6 +380,58 @@ fn is_git_work_tree(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Directory under `local_repo` that holds isolated agent checkouts.
+pub const AGENT_WORKTREE_DIR: &str = ".chaos-worktrees";
+
+fn git_path(primary: &Path, spec: &str) -> Option<PathBuf> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(primary)
+        .args(["rev-parse", "--git-path", spec])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() {
+        return None;
+    }
+    let p = PathBuf::from(&raw);
+    Some(if p.is_absolute() { p } else { primary.join(p) })
+}
+
+/// Keep `.chaos-worktrees/` out of `git status` without touching tracked `.gitignore`.
+fn ensure_chaos_worktrees_excluded(primary: &Path) -> Result<()> {
+    let Some(exclude) = git_path(primary, "info/exclude") else {
+        return Ok(());
+    };
+    if let Some(parent) = exclude.parent() {
+        fs::create_dir_all(parent).ok();
+    }
+    let existing = fs::read_to_string(&exclude).unwrap_or_default();
+    let already = existing.lines().any(|l| {
+        let t = l.trim();
+        t == ".chaos-worktrees/" || t == ".chaos-worktrees" || t == "/.chaos-worktrees/"
+    });
+    if already {
+        return Ok(());
+    }
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&exclude)
+        .with_context(|| format!("open {}", exclude.display()))?;
+    if !existing.is_empty() && !existing.ends_with('\n') {
+        writeln!(f)?;
+    }
+    writeln!(f, "# Chaos isolated agent worktrees (local only)")?;
+    writeln!(f, ".chaos-worktrees/")?;
+    Ok(())
+}
+
 fn symlink_shared_dir(primary: &Path, worktree: &Path, name: &str) {
     let src = primary.join(name);
     let dst = worktree.join(name);
@@ -375,7 +450,7 @@ fn symlink_shared_dir(primary: &Path, worktree: &Path, name: &str) {
     }
 }
 
-/// Create an isolated `git worktree` for one agent session under `$TMPDIR/chaos-agent-*`.
+/// Create an isolated `git worktree` under `<local_repo>/.chaos-worktrees/`.
 ///
 /// Checks out the primary's current `HEAD` (detached) so parallel agents never share a
 /// working tree. Symlinks `extracted/` and `build/` from the primary when present.
@@ -392,13 +467,17 @@ pub fn prepare_agent_worktree(primary: &Path, tag: Option<&str>) -> Result<PathB
         );
     }
 
+    ensure_chaos_worktrees_excluded(&primary)?;
+    let root = primary.join(AGENT_WORKTREE_DIR);
+    fs::create_dir_all(&root).with_context(|| format!("create {}", root.display()))?;
+
     let slug = sanitize_worktree_slug(tag.unwrap_or("solo"));
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let unique = format!("{slug}-{}-{millis}", std::process::id());
-    let wt = std::env::temp_dir().join(format!("chaos-agent-{unique}"));
+    let wt = root.join(format!("chaos-agent-{unique}"));
     if wt.exists() {
         bail!("worktree path already exists: {}", wt.display());
     }
@@ -582,6 +661,35 @@ pub fn agent_shell_command(
                 cmd.push_str(&shell_single_quote(&c.display().to_string()));
             }
             cmd.push(' ');
+            cmd.push_str(&shell_single_quote(&boot));
+        }
+        AgentKind::Cursor => {
+            // cursor-agent [prompt] — interactive TUI; cwd via shell `cd`.
+            // Approve MCP so ~/.cursor/mcp.json (IDA / Hex-Rays) loads without a prompt.
+            if !extra_args.iter().any(|a| a == "--approve-mcps") {
+                cmd.push_str(" --approve-mcps");
+            }
+            if !extra_args.iter().any(|a| a == "--trust") {
+                cmd.push_str(" --trust");
+            }
+            for a in extra_args {
+                cmd.push(' ');
+                cmd.push_str(&shell_single_quote(a));
+            }
+            cmd.push(' ');
+            cmd.push_str(&shell_single_quote(&boot));
+        }
+        AgentKind::OpenCode => {
+            // opencode --prompt <boot> --auto — TUI; cwd via shell `cd`.
+            // --auto so MCP / tool permissions are not blocked.
+            if !extra_args.iter().any(|a| a == "--auto") {
+                cmd.push_str(" --auto");
+            }
+            for a in extra_args {
+                cmd.push(' ');
+                cmd.push_str(&shell_single_quote(a));
+            }
+            cmd.push_str(" --prompt ");
             cmd.push_str(&shell_single_quote(&boot));
         }
         AgentKind::Antigravity => {
@@ -968,7 +1076,8 @@ pub fn launch_agent_tagged(
     }
     let bin = find_agent_bin(agent, bin_override)?;
 
-    // Isolate parallel agents: each launch gets its own worktree under $TMPDIR.
+    // Isolate parallel agents: each launch gets its own worktree under
+    // <local_repo>/.chaos-worktrees/.
     let primary = repo_cwd.clone();
     let (effective_cwd, preamble_primary) = if agent_isolate_worktrees_enabled() {
         if let Some(ref primary_path) = primary {
@@ -1061,6 +1170,9 @@ mod tests {
         assert_eq!(AgentKind::parse("codex"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("claude-code"), Some(AgentKind::Claude));
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
+        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("cursor"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("opencode"), Some(AgentKind::OpenCode));
         assert_eq!(AgentKind::default(), AgentKind::Grok);
     }
 
@@ -1145,6 +1257,39 @@ mod tests {
         );
         assert!(agy.contains("--prompt-interactive"));
         assert!(agy.contains("exec "));
+
+        let cursor = agent_shell_command(
+            AgentKind::Cursor,
+            Path::new("/usr/bin/cursor-agent"),
+            p,
+            Some(cwd),
+            &[],
+            GrokLaunchMode::Interactive,
+        );
+        assert!(cursor.contains("cd '/repo'"));
+        assert!(cursor.contains("exec "));
+        assert!(cursor.contains("cursor-agent"));
+        assert!(cursor.contains("--approve-mcps"));
+        assert!(cursor.contains("--trust"));
+        assert!(cursor.contains("/tmp/p.md"));
+        assert!(!cursor.contains("--prompt-file"));
+        assert!(!cursor.contains("--print"));
+
+        let oc = agent_shell_command(
+            AgentKind::OpenCode,
+            Path::new("/usr/bin/opencode"),
+            p,
+            Some(cwd),
+            &[],
+            GrokLaunchMode::Interactive,
+        );
+        assert!(oc.contains("cd '/repo'"));
+        assert!(oc.contains("exec "));
+        assert!(oc.contains("opencode"));
+        assert!(oc.contains("--auto"));
+        assert!(oc.contains("--prompt "));
+        assert!(oc.contains("/tmp/p.md"));
+        assert!(!oc.contains("--prompt-file"));
     }
 
     #[test]
@@ -1271,12 +1416,19 @@ mod tests {
 
         let wt = prepare_agent_worktree(&repo, Some("batch9")).unwrap();
         assert!(wt.is_dir());
+        assert_eq!(
+            wt.parent().and_then(|p| p.file_name()),
+            Some(std::ffi::OsStr::new(AGENT_WORKTREE_DIR))
+        );
         assert!(wt
             .file_name()
             .unwrap()
             .to_string_lossy()
             .contains("chaos-agent-batch9"));
         assert!(wt.join("README").is_file());
+        let exclude = git_path(&repo, "info/exclude").expect("exclude path");
+        let ex = fs::read_to_string(exclude).unwrap();
+        assert!(ex.contains(".chaos-worktrees/"));
         // extracted symlinked (unix) or present
         assert!(
             wt.join("extracted").exists(),

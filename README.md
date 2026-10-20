@@ -39,14 +39,15 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
 - **Tools page (`5`)**: card catalog of typical decomp instruments (what each
-  does / changes); ★ when found under project `local_repo`
+  does / changes); ★ when found under project `local_repo`. Hex-Rays: live IDA
+  MCP on the launched agent **and** optional `hexrays_out/` dumps ([docs](docs/hexrays-mcp.md))
 - Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
 - **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
   `langmode_audit.py`) — Overview + Priorities both follow the mode
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,
-  **`g`** / **`Shift+g`** to launch **Grok / Codex / Claude / Antigravity** —
+  **`g`** / **`Shift+g`** to launch **Grok / Codex / Claude / Cursor / OpenCode / Antigravity** —
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `chaos-viewer` = match + provenance /

@@ -88,6 +88,9 @@ enum Commands {
         /// Directory of `0xXXXXXXXX.c` Ghidra dumps (default: `./ghidra_out` or `$CHAOS_GHIDRA_DIR`)
         #[arg(long)]
         ghidra_dir: Option<PathBuf>,
+        /// Directory of Hex-Rays dumps (default: `./hexrays_out` or `$CHAOS_HEXRAYS_DIR`)
+        #[arg(long)]
+        hexrays_dir: Option<PathBuf>,
         /// Append free text at the end of the rendered prompt (no new template;
         /// this process only — not saved). TUI equivalent: Prompt key `a`.
         #[arg(long = "append", short = 'A', visible_alias = "quick-addition")]
@@ -347,6 +350,7 @@ async fn main() -> Result<()> {
             no_drafts,
             no_ghidra,
             ghidra_dir,
+            hexrays_dir,
             append,
             cpp_phase,
         } => {
@@ -369,6 +373,7 @@ async fn main() -> Result<()> {
                 .flatten();
             let project = db.project.clone().unwrap_or_default();
             let ghidra_dir = ghidra_dir.or_else(default_ghidra_dir);
+            let hexrays_dir = hexrays_dir.or_else(default_hexrays_dir);
             let local_repo = default_local_repo();
             let store = TemplateStore::load();
             let tid = template
@@ -393,6 +398,7 @@ async fn main() -> Result<()> {
                 include_near_miss_draft: !no_drafts,
                 include_ghidra_draft: !no_ghidra,
                 ghidra_dir,
+                hexrays_dir,
                 local_repo,
                 provenance_model: Some(store.provenance_model().to_string()),
                 provenance_reasoning: Some(store.provenance_reasoning().to_string()),
@@ -826,6 +832,21 @@ fn print_fn_line(f: &chaos_viewer_cli::ChaosFunction, locked: &HashMap<String, S
         "[{flag}] {:40}  {:>10}  0x{:08x}  {:>6}B  {}",
         f.name, f.module, f.addr, f.size, f.id
     );
+}
+
+/// `CHAOS_HEXRAYS_DIR`, else `./hexrays_out` if it exists.
+fn default_hexrays_dir() -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("CHAOS_HEXRAYS_DIR") {
+        let pb = std::path::PathBuf::from(p);
+        if pb.is_dir() {
+            return Some(pb);
+        }
+    }
+    let local = std::path::PathBuf::from("hexrays_out");
+    if local.is_dir() {
+        return Some(local);
+    }
+    None
 }
 
 /// `CHAOS_GHIDRA_DIR`, else `./ghidra_out` if it exists.

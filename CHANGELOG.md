@@ -11,7 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Prompt chrome: thinking / note labels** — title shows `think:` and `note:on/off`
   (was easy to miss as a bare `high` and `add:off`). Footer lists **`y`** thinking
-  and **`w`** harness next to **`m`** model.
+  and **`w`** harness next to **`m`** model. The decompiler toggle stays
+  `decompiler:`, not `Ghidra:`.
+
+- **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
+  `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
+  nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load
+  address from `overlays.yaml`), points `idb_open` at that file, and prints
+  `image_base` / `file_offset` plus a poisoned-`*.bin.i64` warning. arm9 is
+  unchanged (`0x02004000`).
+
+- **IDA MCP empty `idb_list` is not a skip** — stock prompts now say that
+  an empty list is normal, then **require** `idb_open` on the module bin
+  and `decompile(addr, database=<session id>)`. Agents were connecting MCP
+  and stopping without opening the overlay.
+
+- **Prompt title says `decompiler:on/off`** — **`h`** already covers Hex-Rays
+  dumps, Ghidra dumps, and IDA MCP; the chrome no longer labels that toggle
+  `Ghidra:`.
 
 - **Claims handle is the GitHub login** — stock prompt forbids decorating Who
   as `lunavyqo (Grok)` / `(Claude)` / `/agent`. API + CLAIMS.md must use the
@@ -24,6 +41,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now sits under the list. j/k loads module details; pgup/pgdn / [ ] scroll.
 
 ### Added
+
+- **OpenCode agent** — Prompt **`g`** / **`Shift+g`** can launch `opencode`
+  (`--auto --prompt`). IDA MCP goes in `~/.config/opencode/opencode.json`
+  (not Grok/Cursor config). Config: `default_agent = "opencode"`,
+  `opencode_bin`, `opencode_extra_args`.
+
+- **Cursor CLI agent** — Prompt **`g`** / **`Shift+g`** can launch
+  `cursor-agent` (install: `curl https://cursor.com/install -fsSL | bash`).
+  Config: `default_agent = "cursor"`, `cursor_bin`, `cursor_extra_args`.
+
+- **Hex-Rays + IDA MCP** — decompiler toggle **`h`** covers live Hex-Rays MCP
+  (agent `decompile` / `idb_open` when Grok has MCP) **and** dumped
+  `hexrays_out/0x….c` (preferred over `ghidra_out`). Docs:
+  [`docs/hexrays-mcp.md`](docs/hexrays-mcp.md).
 
 - **C++ migrate work mode** — separate task from matching (**`Shift+w`** toggles
   Match ↔ C++ migrate). Overview + Priorities both show **layout-free** Phase 1
@@ -61,6 +92,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cursor launches with MCP approved** — `cursor-agent` gets `--approve-mcps
+  --trust` so `~/.cursor/mcp.json` (IDA / Hex-Rays) loads. Cursor does not
+  read Grok’s `~/.grok/config.toml`.
+
+- **Agent worktrees stay in `local_repo/.chaos-worktrees/`** — isolated
+  `g` / mass-batcher checkouts no longer spawn under `$TMPDIR`. The folder
+  is listed in the decomp's `.git/info/exclude` so it does not show up in
+  `git status`.
+
+- **Stock prompt: Hex-Rays C, not IDA listing** — live decompiler means
+  Hex-Rays `decompile()` (same job as Ghidra). IDA is only the host
+  (`idb_open`). MCP `disasm` is not a substitute. First `decompile` is a
+  guess; if C is mushy, types/bounds → `force_recompile` → decompile
+  again. Hex-Rays is a helper, not the matcher — rewrite from disasm/
+  sibling and verify; do not only massage decompiler C.
+
+- **Stock prompt: draft PRs, two tracks** — every new PR must be a draft
+  (`gh pr create --draft`). Reuse is **draft-only** and **per track**:
+  `match:` for verified matches, `wip:` for near-miss C and try/attempt
+  logs. Ready/non-draft PRs are sealed — do not add to them; open a new
+  draft instead. Do not mix tracks.
+
+- **Notes stay silent about IDA** — `MATCH_RESULT.note`, log_attempt notes,
+  PR text, and claim notes must not name IDA / Hex-Rays / MCP / decompiler.
+  `usedGhidraDraft` already records that source.
+
 - **Prompt compiler / verify from local decomp config** — when `local_repo` is
   set, non-empty fields from `tools/chaosviewer.config.json` (or repo-root
   `chaosviewer.config.json`) overlay the atlas `project` block before prompts
@@ -71,10 +128,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes, review, and work from that tree; assume all local files are stale
   until pulled and reviewed (claims “before matching” step 0, footer, and
   finish checklist).
-
-- **Stock prompt: reuse open PRs** — if an unmerged PR already exists from the
-  same author/name, agents must update that PR (resolve conflicts) instead of
-  opening another.
 
 - **Experimental tracking is now default** — stock `chaos-viewer` prompt includes
   MATCH_RESULT / attempt tree / `matchProvenance` (formerly only

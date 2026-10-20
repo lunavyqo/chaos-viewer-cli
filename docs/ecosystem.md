@@ -505,7 +505,7 @@ flowchart TB
   MANUAL --> REPO
 ```
 
-Harness slugs for MATCH_RESULT (`w`): `grok-build` · `cursor-agent` · `claude-code` · `codex` · `antigravity` · `manual`.  
+Harness slugs for MATCH_RESULT (`w`): `grok-build` · `cursor-agent` · `claude-code` · `codex` · `opencode` · `antigravity` · `manual`.  
 Models (`m` picker): fixed slug list in CLI config (not per-game).
 
 ---
