@@ -1,6 +1,6 @@
 # Claims coordination API (generic)
 
-`chaos` does **not** hardcode a claims host. Any project may point at **any**
+`lagoon` does **not** hardcode a claims host. Any project may point at **any**
 coordinator by publishing:
 
 ```json
@@ -62,11 +62,11 @@ Implementations differ. Common patterns (all supported by this CLI):
 ## CLI environment
 
 ```bash
-export CHAOS_CLAIMS_API_KEY='…'      # or CHAOS_CLAIMS_SESSION / CHAOS_CLAIMS_KEY
-export CHAOS_CLAIMS_HANDLE='your-name'
+export LAGOON_CLAIMS_API_KEY='…'      # or LAGOON_CLAIMS_SESSION / LAGOON_CLAIMS_KEY
+export LAGOON_CLAIMS_HANDLE='your-name'
 ```
 
-The TUI also persists a session under `~/.config/chaos/claims-session.toml`
+The TUI also persists a session under `~/.config/lagoon/claims-session.toml`
 (created by sign-in / paste). Env vars override that file when set.
 
 ## TUI (same write path as the web viewer)
@@ -84,30 +84,30 @@ With a loaded atlas that publishes `project.claimsApi` (sm64ds →
 | **`x`** | Release my claims |
 | **`r`** | Refresh lock list |
 
-Notes use `via chaos-viewer-cli: <name>`. Claim ids are stored for renew/release.
+Notes use `via lagoon: <name>`. Claim ids are stored for renew/release.
 
 ## CLI commands
 
 ```bash
 # List locks (API + CLAIMS.md), using claimsApi from the atlas project block
-chaos claims list --repo https://github.com/you/your-decomp
+lagoon claims list --repo https://github.com/you/your-decomp
 
 # Agent write flow (requires key env vars)
-chaos claims try-lock --module arm9 --start 0x2000000 --end 0x2000100 --note 'matching'
-chaos claims renew --id clm_…
-chaos claims release --id clm_…
+lagoon claims try-lock --module arm9 --start 0x2000000 --end 0x2000100 --note 'matching'
+lagoon claims renew --id clm_…
+lagoon claims release --id clm_…
 
 # Coordinator docs
-chaos claims instructions --repo …
+lagoon claims instructions --repo …
 
 # Optional: exchange a GitHub token if the coordinator supports it
-chaos claims github-exchange --github-token gho_… --api https://host/api/claims
+lagoon claims github-exchange --github-token gho_… --api https://host/api/claims
 ```
 
 Override the API base without loading an atlas:
 
 ```bash
-chaos claims list --api https://your-coordinator.example/api/claims
+lagoon claims list --api https://your-coordinator.example/api/claims
 ```
 
 ## Building your own coordinator

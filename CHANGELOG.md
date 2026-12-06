@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **C++20 rewrite** — `chaos` is built with CMake, Ninja, and Clang. CLI, TUI,
+- **The CLI is Lagoon** — binary `lagoon`, config `~/.config/lagoon`, env
+  `LAGOON_*`. Older `CHAOS_*` variables and an existing `~/.config/chaos`
+  directory still work. Atlases stay `chaos-db.json`.
+
+- **C++20 rewrite** — `lagoon` is built with CMake, Ninja, and Clang. CLI, TUI,
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
   WinHTTP; other platforms use libcurl.
 

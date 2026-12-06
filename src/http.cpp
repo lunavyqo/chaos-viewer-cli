@@ -77,7 +77,7 @@ Result<HttpResponse> winhttp_request(std::string_view method, std::string_view u
     extra.resize(parts.dwExtraInfoLength);
     const std::wstring target = path + extra;
 
-    WinHttpHandle session(WinHttpOpen(L"chaos-viewer-cli/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+    WinHttpHandle session(WinHttpOpen(L"lagoon/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                                       WINHTTP_NO_PROXY_BYPASS, 0));
     if (session.value == nullptr) {
         return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": timeout opening session");
@@ -157,7 +157,7 @@ Result<HttpResponse> curl_request(std::string_view method, std::string_view url,
     const std::string url_string(url);
     const std::string method_string(method);
     curl_easy_setopt(curl, CURLOPT_URL, url_string.c_str());
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "chaos-viewer-cli/0.1");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "lagoon/0.1");
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);

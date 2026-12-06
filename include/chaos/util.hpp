@@ -32,6 +32,8 @@ namespace chaos {
 [[nodiscard]] Result<void> write_binary_file(const std::filesystem::path& path, std::span<const std::uint8_t> data);
 
 [[nodiscard]] std::optional<std::string> env_var(const char* name);
+// LAGOON_<key>, then the older CHAOS_<key> if the new one is unset.
+[[nodiscard]] std::optional<std::string> product_env(std::string_view key);
 void set_env_var(const char* name, const char* value);
 void unset_env_var(const char* name);
 

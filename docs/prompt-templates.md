@@ -1,32 +1,32 @@
 # Prompt templates
 
-`chaos` ships **built-in** prompts plus optional user TOML templates. You can
+`lagoon` ships **built-in** prompts plus optional user TOML templates. You can
 pick them in the TUI and set a default.
 
 | Built-in id | When to use |
 |-------------|-------------|
-| **`chaos-viewer`** | **Default stock** — match task + **`author`** + **`matchProvenance`** + MATCH_RESULT attempt tree |
-| **`chaos-experimental`** | **Alias** of `chaos-viewer` (older configs may still select this id) |
+| **`lagoon`** | **Default stock** — match task + **`author`** + **`matchProvenance`** + MATCH_RESULT attempt tree |
+| **`lagoon-experimental`** | **Alias** of `lagoon` (older configs may still select `chaos-viewer` or `chaos-experimental`) |
 
 Both built-ins render the same body. Custom user templates are never auto-switched.
 
 ## Where files live
 
-Override the root with `CHAOS_HOME` (useful in tests). Otherwise:
+Override the root with `LAGOON_HOME` (useful in tests). Otherwise:
 
 ```text
-~/.config/chaos/                 # or $XDG_CONFIG_HOME/chaos
-  config.toml                    # default_template = "chaos-viewer"
+~/.config/lagoon/                 # or $XDG_CONFIG_HOME/lagoon
+  config.toml                    # default_template = "lagoon"
   templates/
     short.toml                   # seeded example on first run
     my-style.toml                # your templates (id = file stem)
 ```
 
 ```bash
-chaos templates dir
-chaos templates list
-chaos templates default short    # set default
-chaos templates default          # print default
+lagoon templates dir
+lagoon templates list
+lagoon templates default short    # set default
+lagoon templates default          # print default
 ```
 
 ## TUI
@@ -36,7 +36,7 @@ On the **Prompt** page (`4`):
 | Key | Action |
 |-----|--------|
 | `t` | Next template |
-| `n` | **New** template: type an id, Enter → creates a chaos-viewer copy and opens the editor |
+| `n` | **New** template: type an id, Enter → creates a Lagoon copy and opens the editor |
 | `e` | **Edit** current user template in `$EDITOR` / nano (not the built-in) |
 | `Shift+t` | Save current as default |
 | `m` | **Model picker** (fixed list, like agent picker) → prefills `matchProvenance.model` |
@@ -51,7 +51,7 @@ On the **Prompt** page (`4`):
 ### Provenance pickers (MATCH_RESULT)
 
 On the Prompt page, **model / reasoning / harness** are pickers so you do not retype
-them into every try. Selection is saved in `~/.config/chaos/config.toml` and
+them into every try. Selection is saved in `~/.config/lagoon/config.toml` and
 prefilled into the stock `MATCH_RESULT.matchProvenance` block.
 
 | Setting | Source | Keys |
@@ -66,15 +66,15 @@ DeepSeek V4 Flash/Pro, GLM 5.2, Kimi K3, Hy3, StepFun 3.7, Muse Spark 1.1,
 Gemini 3.5 Pro/Flash.
 
 ```toml
-# ~/.config/chaos/config.toml (written automatically by the TUI)
+# ~/.config/lagoon/config.toml (written automatically by the TUI)
 provenance_model = "grok-4.5"
 provenance_reasoning = "high"
 provenance_harness = "grok-build"
 ```
 
-`chaos prompt` also reads these values when rendering stock templates.
+`lagoon prompt` also reads these values when rendering stock templates.
 
-Built-in **`chaos-cpp-migrate`** is for **already-matched** C++ language-mode
+Built-in **`lagoon-cpp-migrate`** is for **already-matched** C++ language-mode
 cleanup (review runbook, idiomatic readable C++, byte-match). See
 [`cpp-migrate.md`](cpp-migrate.md). Toggle work mode with **`Shift+w`**
 (Overview + Priorities switch together); Prompt **`t`** can still select the
@@ -93,15 +93,15 @@ Decompiler scaffolds: Hex-Rays dumps in `hexrays_out/` (preferred) and/or Ghidra
 when the launched agent has `decompile`. Toggle both with **`h`**. CLI:
 
 ```bash
-chaos prompt --id '…'                 # drafts + Ghidra on by default
-chaos prompt --id '…' --no-drafts     # ignore stored near-miss C
-# Local tip C (sm64ds-shaped): set CHAOS_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
-chaos prompt --id '…' --no-ghidra     # ignore Hex-Rays + Ghidra + IDA MCP decompile
-chaos prompt --id '…' --ghidra-dir PATH
-chaos prompt --id '…' --hexrays-dir PATH
+lagoon prompt --id '…'                 # drafts + Ghidra on by default
+lagoon prompt --id '…' --no-drafts     # ignore stored near-miss C
+# Local tip C (sm64ds-shaped): set LAGOON_LOCAL_REPO=/path/to/decomp or cwd with nearmiss/db.jsonl
+lagoon prompt --id '…' --no-ghidra     # ignore Hex-Rays + Ghidra + IDA MCP decompile
+lagoon prompt --id '…' --ghidra-dir PATH
+lagoon prompt --id '…' --hexrays-dir PATH
 # One-off notes at the end (no new template; this process only — not saved):
-chaos prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
-chaos prompt --id '…' -A "…"          # short form; alias --quick-addition
+lagoon prompt --id '…' --append "Prefer 2004/b56; do not open a second PR."
+lagoon prompt --id '…' -A "…"          # short form; alias --quick-addition
 ```
 
 ### Quick addition (no new template, nothing saved)
@@ -111,7 +111,7 @@ Appends a `QUICK ADDITION` block after the stock/user prompt.
 | Where | How |
 |---|---|
 | **TUI (primary)** | Prompt page · press **`a`** · type note · **enter**. Empty + enter clears. **Session RAM only** — never written to config/disk. Gone when you quit. Title shows `add:on` / `add:off`. |
-| **CLI** | `chaos prompt --append "…"` / `-A` / `--quick-addition` for that one command. |
+| **CLI** | `lagoon prompt --append "…"` / `-A` / `--quick-addition` for that one command. |
 
 Prefer this over inventing a full custom template for a short sticky note.
 
@@ -133,7 +133,7 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 Set the **local decomp path** so tools run in the right tree:
 
 ```bash
-chaos projects local-repo <id> /path/to/your-decomp
+lagoon projects local-repo <id> /path/to/your-decomp
 ```
 
 Resolution order for repo cwd + prompt preamble:
@@ -142,7 +142,7 @@ Resolution order for repo cwd + prompt preamble:
 2. `grok_default_repo` in `config.toml` (shared fallback name)
 3. Heuristic from a **local** atlas path (not GitHub URLs)
 
-Optional keys in `~/.config/chaos/config.toml`:
+Optional keys in `~/.config/lagoon/config.toml`:
 
 ```toml
 default_agent = "grok"            # grok | codex | claude | cursor | opencode | antigravity
@@ -163,14 +163,14 @@ grok_default_repo = "~/src/my-decomp"
 grok_terminal = "auto"            # auto | terminal | iterm | linux | windows
 ```
 
-- Full match text is written to `~/.config/chaos/last-agent-prompt.md` (and
+- Full match text is written to `~/.config/lagoon/last-agent-prompt.md` (and
   legacy `last-grok-prompt.md`). Agents get a short bootstrap pointing at that
   file so argv stays small.
 - **Mass batcher:** **`g`** opens one agent window per non-empty batch. Multi-batch
   launches also write `last-agent-prompt-batchN.md` and
   `last-agent-run-batchN.command` so concurrent windows do not overwrite each
   other; the untagged paths still point at the last handoff.
-- Launcher script: `~/.config/chaos/last-agent-run.command` (macOS `open`).
+- Launcher script: `~/.config/lagoon/last-agent-run.command` (macOS `open`).
 - Prompt is always copied to the clipboard as a fallback (active / first batch).
 - In the picker, **`d`** saves `default_agent` for next **`g`**.
 
@@ -178,8 +178,8 @@ grok_terminal = "auto"            # auto | terminal | iterm | linux | windows
 
 1. Press **`n`** on Prompt.
 2. Edit the id (default `my-template`; letters, digits, `-`, `_` only).
-3. **Enter** writes `~/.config/chaos/templates/<id>.toml` as an editable copy of the
-   built-in chaos-viewer layout, then opens it in your editor.
+3. **Enter** writes `~/.config/lagoon/templates/<id>.toml` as an editable copy of the
+   built-in Lagoon layout, then opens it in your editor.
 4. Save and quit the editor. Chaos reloads the list and selects your new id.
 
 Editor resolution: **`$VISUAL`**, then **`$EDITOR`**, then **`nano`**.
@@ -194,17 +194,17 @@ export VISUAL='code -w'   # VS Code, wait until closed
 ## CLI
 
 ```bash
-chaos prompt --id 'arm9:0x02000000' --repo https://github.com/you/decomp
-chaos prompt --id '…' --template short
+lagoon prompt --id 'arm9:0x02000000' --repo https://github.com/you/decomp
+lagoon prompt --id '…' --template short
 
 # Create + open in editor (same scaffold as TUI n)
-chaos templates new my-style
-chaos templates new my-style --name "My style"
-chaos templates new my-style --no-edit   # only write the file
+lagoon templates new my-style
+lagoon templates new my-style --name "My style"
+lagoon templates new my-style --no-edit   # only write the file
 
 # Edit an existing user template (default id if omitted)
-chaos templates edit my-style
-chaos templates edit
+lagoon templates edit my-style
+lagoon templates edit
 ```
 
 ## User template format (TOML)
@@ -263,5 +263,5 @@ Rendered as `header`, then each `function`, then `footer`, joined with blank lin
 | `{disasm}` `{section_disasm}` | Annotated disassembly (truncated) |
 | `{pool}` | Pool lines joined |
 
-The built-in `chaos-viewer` id is **not** a TOML file; it always uses the compiled
+The built-in `lagoon` id is **not** a TOML file; it always uses the compiled
 web-parity builder.

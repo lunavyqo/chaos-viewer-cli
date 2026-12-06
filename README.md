@@ -1,4 +1,4 @@
-# Chaos Viewer CLI
+# Lagoon
 
 A terminal progress atlas for matching-decompilation projects. Point it at any
 project that publishes Chaos Viewer data (`chaos-db.json`), then browse modules
@@ -10,7 +10,7 @@ Schema-compatible with that project's `ADAPTING.md` data format.
 
 ## Status
 
-**v0.1.0** — Binary name: `chaos`. Schema-compatible with Chaos Viewer atlases.
+**v0.1.0** — Binary name: `lagoon`. Schema-compatible with Chaos Viewer atlases.
 
 ## Install
 
@@ -26,7 +26,7 @@ Download the archive for your platform from
 | macOS Intel | `macos-x64` |
 | macOS Apple Silicon | `macos-arm64` |
 
-Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
+Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 
 ### From source
 
@@ -50,10 +50,10 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
   **`g`** / **`Shift+g`** to launch **Grok / Codex / Claude / Cursor / OpenCode / Antigravity** —
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
-  **multiple templates** (built-in `chaos-viewer` = match + provenance /
-  attempt tree; `chaos-experimental` is an alias; **`chaos-cpp-migrate`** =
+  **multiple templates** (built-in `lagoon` = match + provenance /
+  attempt tree; `lagoon-experimental` is an alias; **`lagoon-cpp-migrate`** =
   readable C++ remake per the decomp runbook; user TOML under
-  `~/.config/chaos/templates`)
+  `~/.config/lagoon/templates`)
 - Optional **pluggable claims** coordination: any HTTP coordinator via
   `project.claimsApi` (sm64ds uses tangos.dev) + `CLAIMS.md` merge; TUI can
   **sign in / try-lock / renew / release** like the web viewer (`L` selected,
@@ -69,33 +69,33 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
 ```bash
 cmake --preset release
 cmake --build --preset release
-./build/release/chaos --help
+./build/release/lagoon --help
 ```
 
 ## Usage
 
 ```bash
 # Interactive TUI (default)
-chaos
-chaos --input path/to/chaos-db.json
-chaos --input https://example.com/chaos-db.json
-chaos --repo https://github.com/you/your-decomp
+lagoon
+lagoon --input path/to/chaos-db.json
+lagoon --input https://example.com/chaos-db.json
+lagoon --repo https://github.com/you/your-decomp
 
-# Multi-repo profiles (saved under ~/.config/chaos/projects.toml)
-chaos projects add sm64ds --source https://github.com/you/sm64ds-decomp --use-now
+# Multi-repo profiles (saved under ~/.config/lagoon/projects.toml)
+lagoon projects add sm64ds --source https://github.com/you/sm64ds-decomp --use-now
 # Local decomp checkout for Grok launch (g in TUI) — independent of atlas URL
-chaos projects local-repo sm64ds ~/path/to/sm64ds-decomp
-chaos projects list
-chaos --project sm64ds
+lagoon projects local-repo sm64ds ~/path/to/sm64ds-decomp
+lagoon projects list
+lagoon --project sm64ds
 # TUI: p opens the projects hub; active project resumes on next launch
 
 # Non-interactive
-chaos stats --input path/to/chaos-db.json
-chaos list --input path/to/chaos-db.json --priority nearly
-chaos prompt --input path/to/chaos-db.json --id 'module:0x02000000'
-chaos prompt --id '…' --template short
-chaos templates list
-chaos templates default short
+lagoon stats --input path/to/chaos-db.json
+lagoon list --input path/to/chaos-db.json --priority nearly
+lagoon prompt --input path/to/chaos-db.json --id 'module:0x02000000'
+lagoon prompt --id '…' --template short
+lagoon templates list
+lagoon templates default short
 ```
 
 Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md).
@@ -111,15 +111,15 @@ The coordinator URL comes from the atlas (`project.claimsApi`), or `--api`:
 
 ```bash
 # List locks (API + CLAIMS.md)
-chaos claims list --repo https://github.com/you/your-decomp
+lagoon claims list --repo https://github.com/you/your-decomp
 
 # Write path (any coordinator that implements try-lock / renew / release)
-export CHAOS_CLAIMS_API_KEY='…'          # or CHAOS_CLAIMS_SESSION / CHAOS_CLAIMS_KEY
-export CHAOS_CLAIMS_HANDLE='your-name'
-chaos claims try-lock --module arm9 --start 0x2000000 --end 0x2000100 --note 'matching'
-chaos claims renew --id clm_…
-chaos claims release --id clm_…
-chaos claims instructions --repo …
+export LAGOON_CLAIMS_API_KEY='…'          # or LAGOON_CLAIMS_SESSION / LAGOON_CLAIMS_KEY
+export LAGOON_CLAIMS_HANDLE='your-name'
+lagoon claims try-lock --module arm9 --start 0x2000000 --end 0x2000100 --note 'matching'
+lagoon claims renew --id clm_…
+lagoon claims release --id clm_…
+lagoon claims instructions --repo …
 ```
 
 In the TUI: **`r`** refreshes claims; prompts include the agent lock footer when
@@ -133,7 +133,7 @@ and upstream
 [ADAPTING.md](https://github.com/tangosdev/chaos-viewer/blob/master/ADAPTING.md).
 
 **System maps:**
-[`docs/architecture.md`](docs/architecture.md) (chaos-focused) ·
+[`docs/architecture.md`](docs/architecture.md) (lagoon-focused) ·
 [`docs/ecosystem.md`](docs/ecosystem.md) (full stack around a generic decomp
 repo: tools by role, ledgers, agents, web viewer).
 

@@ -11,10 +11,10 @@
 
 namespace chaos {
 
-inline constexpr const char* builtin_template_id = "chaos-viewer";
-inline constexpr const char* builtin_template_name = "Chaos Viewer (match + provenance)";
-inline constexpr const char* builtin_experimental_id = "chaos-experimental";
-inline constexpr const char* builtin_experimental_name = "Chaos Viewer (alias · was experimental)";
+inline constexpr const char* builtin_template_id = "lagoon";
+inline constexpr const char* builtin_template_name = "Lagoon (match + provenance)";
+inline constexpr const char* builtin_experimental_id = "lagoon-experimental";
+inline constexpr const char* builtin_experimental_name = "Lagoon (alias · was experimental)";
 
 struct ProvenanceModel {
     const char* slug;
@@ -120,6 +120,7 @@ struct TemplateStore {
                                              const PromptOptions& options) const;
 };
 
+[[nodiscard]] std::string_view canonical_template_id(std::string_view id);
 [[nodiscard]] bool is_builtin_template_id(std::string_view id);
 [[nodiscard]] std::optional<std::size_t> provenance_model_index(std::string_view slug);
 [[nodiscard]] std::string provenance_model_label_for(std::string_view slug);

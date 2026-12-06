@@ -64,7 +64,7 @@ TEST_CASE("agent command lines") {
     CHECK(quoted.back() == '"');
 
     const auto primary = chaos::path_from_utf8("/tmp/primary-decomp");
-    const auto work = chaos::path_from_utf8("/tmp/chaos-agent-batch3");
+    const auto work = chaos::path_from_utf8("/tmp/lagoon-agent-batch3");
     const auto isolated = chaos::with_repo_preamble_ex("BODY", &work, &primary);
     CHECK(isolated.find("isolated git worktree") != std::string::npos);
     CHECK(isolated.find("PRIMARY CLONE") != std::string::npos);
@@ -75,12 +75,12 @@ TEST_CASE("agent command lines") {
 
 TEST_CASE("prompt files and worktree isolation") {
     TempDir dir;
-    chaos::set_env_var("CHAOS_HOME", chaos::path_to_utf8(dir.path).c_str());
-    chaos::set_env_var("CHAOS_AGENT_ISOLATE_WORKTREES", "0");
+    chaos::set_env_var("LAGOON_HOME", chaos::path_to_utf8(dir.path).c_str());
+    chaos::set_env_var("LAGOON_AGENT_ISOLATE_WORKTREES", "0");
     CHECK_FALSE(chaos::agent_isolate_worktrees_enabled());
-    chaos::set_env_var("CHAOS_AGENT_ISOLATE_WORKTREES", "true");
+    chaos::set_env_var("LAGOON_AGENT_ISOLATE_WORKTREES", "true");
     CHECK(chaos::agent_isolate_worktrees_enabled());
-    chaos::unset_env_var("CHAOS_AGENT_ISOLATE_WORKTREES");
+    chaos::unset_env_var("LAGOON_AGENT_ISOLATE_WORKTREES");
 
     auto prompt = chaos::write_prompt_file("hello match");
     REQUIRE(prompt.ok());
@@ -118,7 +118,7 @@ TEST_CASE("prompt files and worktree isolation") {
         auto worktree = chaos::prepare_agent_worktree(repo, &tag);
         REQUIRE(worktree.ok());
         CHECK(std::filesystem::is_directory(worktree.value()));
-        CHECK(chaos::path_to_utf8(worktree.value()).find("chaos-agent-batch9") != std::string::npos);
+        CHECK(chaos::path_to_utf8(worktree.value()).find("lagoon-agent-batch9") != std::string::npos);
         CHECK(std::filesystem::is_regular_file(worktree.value() / "README"));
         CHECK(std::filesystem::exists(worktree.value() / "extracted"));
         const auto exclude = chaos::run_command(git, {"-C", chaos::path_to_utf8(repo), "rev-parse", "--git-path", "info/exclude"}, nullptr, false);
@@ -129,10 +129,10 @@ TEST_CASE("prompt files and worktree isolation") {
         }
         const auto text = chaos::read_text_file(exclude_path);
         REQUIRE(text.ok());
-        CHECK(text.value().find(".chaos-worktrees/") != std::string::npos);
+        CHECK(text.value().find(".lagoon-worktrees/") != std::string::npos);
         (void)chaos::run_command(git, {"-C", chaos::path_to_utf8(repo), "worktree", "remove", "--force", chaos::path_to_utf8(worktree.value())}, nullptr, true);
     }
-    chaos::unset_env_var("CHAOS_HOME");
+    chaos::unset_env_var("LAGOON_HOME");
 }
 
 TEST_CASE("repo resolution prefers the profile path") {

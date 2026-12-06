@@ -432,12 +432,18 @@ std::string operator_github_handle(const PromptOptions& options) {
             return handle;
         }
     }
-    for (const char* key : {"CHAOS_CLAIMS_HANDLE", "CHAOS_GITHUB_HANDLE", "GITHUB_USER"}) {
-        if (const auto value = env_var(key)) {
+    for (const char* key : {"CLAIMS_HANDLE", "GITHUB_HANDLE"}) {
+        if (const auto value = product_env(key)) {
             const std::string trimmed = trim_copy(*value);
             if (!trimmed.empty()) {
                 return trimmed;
             }
+        }
+    }
+    if (const auto value = env_var("GITHUB_USER")) {
+        const std::string trimmed = trim_copy(*value);
+        if (!trimmed.empty()) {
+            return trimmed;
         }
     }
     return "YOUR_GITHUB_LOGIN";

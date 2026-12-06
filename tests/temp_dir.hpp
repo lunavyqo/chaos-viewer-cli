@@ -8,7 +8,7 @@ struct TempDir {
     std::filesystem::path path;
     TempDir() {
         static int counter = 0;
-        path = std::filesystem::temp_directory_path() / ("chaos-cpp-" + std::to_string(chaos::now_millis()) + "-" + std::to_string(++counter));
+        path = std::filesystem::temp_directory_path() / ("lagoon-" + std::to_string(chaos::now_millis()) + "-" + std::to_string(++counter));
         std::filesystem::create_directories(path);
     }
     ~TempDir() {

@@ -40,11 +40,11 @@ C++ migrate is a **separate task mode** from matching:
 | Toggle | **`Shift+w`** | **`Shift+w`** |
 | Overview | modules/functions + match filter `m` | **only layout-free** candidates |
 | Priorities | Nearly / Scaffolded / Biggest / Smallest (`n`) | layout-free worklist; `n` = sort only |
-| Prompt template | `chaos-viewer` | auto `chaos-cpp-migrate` |
+| Prompt template | `lagoon` | auto `lagoon-cpp-migrate` |
 
 Header shows `mode:MATCH` or `mode:CPP`.
 
-## Built-in template: `chaos-cpp-migrate`
+## Built-in template: `lagoon-cpp-migrate`
 
 Prompt instructs the agent to:
 
@@ -63,13 +63,13 @@ Prompt instructs the agent to:
 
 ```bash
 # List Phase 1 candidates that appear in the atlas (not a Match priority)
-export CHAOS_LOCAL_REPO=~/path/to/sm64ds-decomp
-chaos list --priority cpp-phase1 --limit 25
+export LAGOON_LOCAL_REPO=~/path/to/sm64ds-decomp
+lagoon list --priority cpp-phase1 --limit 25
 # aliases: layout-free | cpp-migrate | phase1
 
 # Render migrate prompt for one atlas id
-chaos prompt --id 'arm9:0x…' --template chaos-cpp-migrate
-chaos prompt --id '…' --template chaos-cpp-migrate --cpp-phase phase1
+lagoon prompt --id 'arm9:0x…' --template lagoon-cpp-migrate
+lagoon prompt --id '…' --template lagoon-cpp-migrate --cpp-phase phase1
 ```
 
 ## Tools (Tools page)

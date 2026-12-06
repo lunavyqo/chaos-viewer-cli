@@ -40,10 +40,10 @@ debug configure, build, and test on Windows, Linux, and macOS.
 ## Releases
 
 Version lives in `CMakeLists.txt` (`project(... VERSION ...)`) and
-`CHAOS_VERSION`. To publish:
+`LAGOON_VERSION`. To publish:
 
 1. Cut `[Unreleased]` notes into a new `## [X.Y.Z]` section in `CHANGELOG.md`.
-2. Ensure the CMake version and `CHAOS_VERSION` match.
+2. Ensure the CMake version and `LAGOON_VERSION` match.
 3. Merge to `main`, then tag and push:
 
    ```bash
