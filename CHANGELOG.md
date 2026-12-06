@@ -10,8 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The CLI is Lagoon** — binary `lagoon`, config `~/.config/lagoon`, env
-  `LAGOON_*`. Older `CHAOS_*` variables and an existing `~/.config/chaos`
-  directory still work. Atlases stay `chaos-db.json`.
+  `LAGOON_*`. The atlas file is `lagoon-db.json` (branch `lagoon-data`).
+  Local prompt config is `tools/lagoon.config.json`.
+
+- **Atlas name** — discovery, errors, and docs use `lagoon-db.json`. Published
+  `lagoon-db.json` atlases, including sm64ds, are no longer probed.
 
 - **C++20 rewrite** — `lagoon` is built with CMake, Ninja, and Clang. CLI, TUI,
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
@@ -74,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worktree as LOCAL DECOMP REPOSITORY and the primary clone as reference-only.
   Symlinks `extracted/` and `build/` from primary when present. Disable with
   `agent_isolate_worktrees = false` in `config.toml` or env
-  `CHAOS_AGENT_ISOLATE_WORKTREES=0`.
+  `LAGOON_AGENT_ISOLATE_WORKTREES=0`.
 
 - **Prompt model picker: Grok 4.6** — slug `grok-4.6` in the fixed MATCH_RESULT
   model list (Prompt **`m`**).
@@ -124,8 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `usedGhidraDraft` already records that source.
 
 - **Prompt compiler / verify from local decomp config** — when `local_repo` is
-  set, non-empty fields from `tools/chaosviewer.config.json` (or repo-root
-  `chaosviewer.config.json`) overlay the atlas `project` block before prompts
+  set, non-empty fields from `tools/lagoon.config.json` (or repo-root
+  `lagoon.config.json`) overlay the atlas `project` block before prompts
   are built. Stale atlas pins (e.g. sm64ds still advertising `1.2/sp2p3` while
   docs/`match.py` use `2004/b56`) no longer win over a current checkout config.
 
@@ -175,7 +178,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Local near-miss tip DB** — when `local_repo` points at a decomp with
   `nearmiss/db.jsonl` (sm64ds-shaped tip C + `div`), prompts include that tip even
-  if published details lack a draft. CLI: `CHAOS_LOCAL_REPO` or decomp cwd; TUI:
+  if published details lack a draft. CLI: `LAGOON_LOCAL_REPO` or decomp cwd; TUI:
   project `local_repo`. Toggle still **`d`** / `--no-drafts`.
 - **Architecture + ecosystem maps** —
   [`docs/architecture.md`](docs/architecture.md) (chaos layers / knobs) and
@@ -187,7 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Prompt builder: Ghidra C draft** — when available, prompts can include a
   decompiler scaffold (`ghidra_out/0x….c` or a detail draft tagged GHIDRA
   SCAFFOLD). TUI Prompt page: **`h`** toggles; CLI: default on, `--no-ghidra` to
-  disable, `--ghidra-dir` / `CHAOS_GHIDRA_DIR` to set the dump folder. Labeled as
+  disable, `--ghidra-dir` / `LAGOON_GHIDRA_DIR` to set the dump folder. Labeled as
   approximate — not a match.
 - **Prompt builder: skip stored drafts** — force matching without existing
   near-miss / NONMATCHING C. TUI Prompt: **`d`** toggles; CLI: `--no-drafts`.
@@ -257,7 +260,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overview lag when switching modules / scrolling large lists: per-module
   function index, viewport-only drawing, coalesced **h/l**.
 - Repo reopen freeze: GitHub atlas load no longer **downloads the multi‑MB
-  `chaos-db.json` twice** (discovery + second fetch). Normal loads skip
+  `lagoon-db.json` twice** (discovery + second fetch). Normal loads skip
   cache-bust query params so CDNs can help. Saved projects cache the last
   raw `atlas_url` for a single-GET reopen.
 
@@ -267,11 +270,11 @@ First public release of **chaos-viewer-cli** (`chaos` binary).
 
 ### Added
 
-- Interactive TUI for Chaos Viewer `chaos-db.json` atlases (path, URL, or GitHub
+- Interactive TUI for Chaos Viewer `lagoon-db.json` atlases (path, URL, or GitHub
   discovery): Overview, Priorities, Prompt, Claims.
 - **Multi-repo projects** (`~/.config/chaos/projects.toml`): hub (`p`), save /
   switch / delete, resume last project; CLI `chaos projects …`, `--project` /
-  `CHAOS_PROJECT`. Per-project **conventions** (`default` | `experimental`) and
+  `LAGOON_PROJECT`. Per-project **conventions** (`default` | `experimental`) and
   **`local_repo`** (TUI **`r`** or `chaos projects local-repo`).
 - Overview: match filter (`m`), module sort (`s`), detail pane with scroll,
   batch badges; priority lists (nearly / scaffolded / biggest).

@@ -135,7 +135,7 @@ chaos::Result<std::pair<chaos::ChaosDb, chaos::DataSource>> load_db(const chaos:
     request.input = ptr_if(args.input);
     request.repo = ptr_if(args.repo);
     request.branch = ptr_if(args.branch);
-    return chaos::load_chaos_db(client, request);
+    return chaos::load_lagoon_db(client, request);
 }
 
 chaos::Result<std::string> resolve_claims_api(const chaos::HttpClient& client, const AtlasArgs& args, const std::string& api_flag) {
@@ -149,7 +149,7 @@ chaos::Result<std::string> resolve_claims_api(const chaos::HttpClient& client, c
     if (loaded.value().first.project && loaded.value().first.project->claims_api && !loaded.value().first.project->claims_api->empty()) {
         return *loaded.value().first.project->claims_api;
     }
-    return chaos::Result<std::string>::failure("no claimsApi in project config; pass --api https://host/api/claims or publish project.claimsApi in chaos-db.json");
+    return chaos::Result<std::string>::failure("no claimsApi in project config; pass --api https://host/api/claims or publish project.claimsApi in lagoon-db.json");
 }
 
 chaos::Result<chaos::ClaimsSession> require_session() {
@@ -177,8 +177,8 @@ int main(int argc, char** argv) {
     if (const auto env = chaos::product_env("PROJECT")) {
         project = *env;
     }
-    app.add_option("-i,--input", input, "Local path or raw URL to chaos-db.json");
-    app.add_option("--repo", repo, "GitHub repo URL to discover chaos-db.json");
+    app.add_option("-i,--input", input, "Local path or raw URL to lagoon-db.json");
+    app.add_option("--repo", repo, "GitHub repo URL to discover lagoon-db.json");
     app.add_option("--branch", branch, "Branch override for --repo discovery");
     app.add_option("--project", project, "Saved project profile id")->envname("LAGOON_PROJECT");
 
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
     prompt->add_option("--ghidra-dir", ghidra_dir, "Directory of Ghidra dumps");
     prompt->add_option("--hexrays-dir", hexrays_dir, "Directory of Hex-Rays dumps");
     prompt->add_option("-A,--append,--quick-addition", append, "Append free text to the prompt");
-    prompt->add_option("--cpp-phase", cpp_phase, "phase1 | general for chaos-cpp-migrate");
+    prompt->add_option("--cpp-phase", cpp_phase, "phase1 | general for lagoon-cpp-migrate");
 
     auto* templates = app.add_subcommand("templates", "List and manage prompt templates");
     auto* templates_list = templates->add_subcommand("list", "List templates");

@@ -105,9 +105,9 @@ Result<ChaosDb> try_load_atlas(const HttpClient& client, std::string_view url) {
     if (!response.value().ok()) {
         return Result<ChaosDb>::failure("HTTP " + std::to_string(response.value().status) + " for " + std::string(url));
     }
-    auto db = parse_chaos_db_json(response.value().body);
+    auto db = parse_lagoon_db_json(response.value().body);
     if (!db.ok()) {
-        return Result<ChaosDb>::failure("parse chaos-db.json");
+        return Result<ChaosDb>::failure("parse lagoon-db.json");
     }
     if (db.value().stats.total_functions > 0 || !db.value().functions.empty()) {
         return std::move(db.value());
@@ -119,7 +119,7 @@ Result<ChaosDb> try_load_atlas(const HttpClient& client, std::string_view url) {
     return Result<ChaosDb>::failure("empty or invalid atlas at " + std::string(url));
 }
 
-Result<std::pair<std::string, ChaosDb>> discover_chaos_db(const HttpClient& client, std::string_view github, const std::string* branch) {
+Result<std::pair<std::string, ChaosDb>> discover_lagoon_db(const HttpClient& client, std::string_view github, const std::string* branch) {
     const auto parsed = parse_github(github);
     if (!parsed) {
         return Result<std::pair<std::string, ChaosDb>>::failure("not a github.com repo URL: " + std::string(github));
@@ -136,19 +136,19 @@ Result<std::pair<std::string, ChaosDb>> discover_chaos_db(const HttpClient& clie
             cleaned.pop_back();
         }
         if (!cleaned.empty()) {
-            candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/" + cleaned + "/chaos-db.json");
-            candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/" + cleaned + "/data/chaos-db.json");
+            candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/" + cleaned + "/lagoon-db.json");
+            candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/" + cleaned + "/data/lagoon-db.json");
         }
     }
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/chaos-data/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/chaos-data/data/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/data/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/master/data/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/master/chaos-db.json");
-    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/docs/chaos-db.json");
-    candidates.push_back("https://" + owner + ".github.io/" + name + "/data/chaos-db.json");
-    candidates.push_back("https://" + owner + ".github.io/" + name + "/chaos-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/lagoon-data/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/lagoon-data/data/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/data/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/master/data/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/master/lagoon-db.json");
+    candidates.push_back("https://raw.githubusercontent.com/" + owner + "/" + name + "/main/docs/lagoon-db.json");
+    candidates.push_back("https://" + owner + ".github.io/" + name + "/data/lagoon-db.json");
+    candidates.push_back("https://" + owner + ".github.io/" + name + "/lagoon-db.json");
 
     std::optional<std::string> last_error;
     bool saw_timeout = false;
@@ -169,15 +169,15 @@ Result<std::pair<std::string, ChaosDb>> discover_chaos_db(const HttpClient& clie
     }
     if (saw_timeout) {
         return Result<std::pair<std::string, ChaosDb>>::failure(
-            "could not load chaos-db.json for " + std::string(github) + ": network timed out. Last error: " + last_error.value_or("unknown"));
+            "could not load lagoon-db.json for " + std::string(github) + ": network timed out. Last error: " + last_error.value_or("unknown"));
     }
     return Result<std::pair<std::string, ChaosDb>>::failure(
-        "no published chaos-db.json found for " + std::string(github) +
-        " (tried chaos-data, main, master, pages). Last probe: " + last_error.value_or("no details"));
+        "no published lagoon-db.json found for " + std::string(github) +
+        " (tried lagoon-data, main, master, pages). Last probe: " + last_error.value_or("no details"));
 }
 
 Result<std::string> discover_data_url(const HttpClient& client, std::string_view github, const std::string* branch) {
-    auto found = discover_chaos_db(client, github, branch);
+    auto found = discover_lagoon_db(client, github, branch);
     if (!found.ok()) {
         return Result<std::string>::failure(found.message());
     }

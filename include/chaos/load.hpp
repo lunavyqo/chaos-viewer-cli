@@ -35,7 +35,7 @@ struct LoadRequest {
     bool fresh = false;
 };
 
-[[nodiscard]] Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, const LoadRequest& request);
+[[nodiscard]] Result<std::pair<ChaosDb, DataSource>> load_lagoon_db(const HttpClient& client, const LoadRequest& request);
 
 class DetailCache {
 public:

@@ -286,10 +286,10 @@ std::string ProjectStore::suggest_id(std::string_view source) {
         const auto path = path_from_utf8(text);
         const std::string stem = path_to_utf8(path.stem());
         std::string base = stem.empty() ? "project" : stem;
-        if (iequals(base, "chaos-db") || iequals(base, "chaos_db")) {
+        if (iequals(base, "lagoon-db") || iequals(base, "lagoon_db")) {
             const auto parent = path.parent_path().filename();
             const std::string folder = path_to_utf8(parent);
-            if (!folder.empty() && folder != "data" && folder != "chaos-data") {
+            if (!folder.empty() && folder != "data" && folder != "lagoon-data") {
                 base = folder;
             }
         }

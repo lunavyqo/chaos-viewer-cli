@@ -338,18 +338,7 @@ void write_optional(std::ostringstream& out, const char* key, const std::optiona
 
 }  // namespace
 
-std::string_view canonical_template_id(std::string_view id) {
-    if (id == "chaos-viewer") {
-        return builtin_template_id;
-    }
-    if (id == "chaos-experimental") {
-        return builtin_experimental_id;
-    }
-    if (id == "chaos-cpp-migrate") {
-        return cpp_migrate_id;
-    }
-    return id;
-}
+std::string_view canonical_template_id(std::string_view id) { return id; }
 
 bool is_builtin_template_id(std::string_view id) {
     const auto key = canonical_template_id(id);

@@ -148,32 +148,13 @@ std::optional<std::filesystem::path> home_dir() {
 }
 
 std::optional<std::string> product_env(std::string_view key) {
-    const std::string primary = "LAGOON_" + std::string(key);
-    if (const auto value = env_var(primary.c_str())) {
-        if (!trim_copy(*value).empty()) {
-            return value;
-        }
-    }
-    const std::string legacy = "CHAOS_" + std::string(key);
-    if (const auto value = env_var(legacy.c_str())) {
+    const std::string name = "LAGOON_" + std::string(key);
+    if (const auto value = env_var(name.c_str())) {
         if (!trim_copy(*value).empty()) {
             return value;
         }
     }
     return std::nullopt;
-}
-
-std::filesystem::path config_dir_named(const std::filesystem::path& root) {
-    const auto lagoon = root / "lagoon";
-    const auto legacy = root / "chaos";
-    std::error_code error;
-    if (std::filesystem::exists(lagoon, error)) {
-        return lagoon;
-    }
-    if (std::filesystem::exists(legacy, error)) {
-        return legacy;
-    }
-    return lagoon;
 }
 
 std::filesystem::path chaos_home() {
@@ -183,11 +164,11 @@ std::filesystem::path chaos_home() {
     if (const auto config = env_var("XDG_CONFIG_HOME")) {
         const std::string trimmed = trim_copy(*config);
         if (!trimmed.empty()) {
-            return config_dir_named(path_from_utf8(trimmed));
+            return path_from_utf8(trimmed) / "lagoon";
         }
     }
     if (const auto home = home_dir()) {
-        return config_dir_named(*home / ".config");
+        return *home / ".config" / "lagoon";
     }
     return path_from_utf8(".config/lagoon");
 }

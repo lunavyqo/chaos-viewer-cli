@@ -196,14 +196,14 @@ TEST_CASE("cpp migrate prompt names the runbook") {
     CHECK(text.find("2004/b56") != std::string::npos);
 }
 
-TEST_CASE("local chaosviewer config overrides the atlas pin") {
+TEST_CASE("local lagoon config overrides the atlas pin") {
     TempDir dir;
     std::filesystem::create_directories(dir.path / "tools");
     auto project = sample_project();
     project.compiler = "mwccarm 1.2/sp2p3. Flags (C): -O4,p";
     project.verify_command =
         "python tools/match.py --c yourfile.c --func {name} --addr 0x{addrHex} --size 0x{sizeHex} --module {module} --version 1.2/sp2p3";
-    REQUIRE(chaos::write_text_file(dir.path / "tools" / "chaosviewer.config.json",
+    REQUIRE(chaos::write_text_file(dir.path / "tools" / "lagoon.config.json",
                                    "{\n"
                                    "  \"name\": \"demo\",\n"
                                    "  \"github\": \"https://github.com/you/demo\",\n"

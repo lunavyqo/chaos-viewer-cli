@@ -42,7 +42,7 @@ struct ProjectConfig {
     std::optional<std::string> claims_auth_url;
     std::optional<std::string> discord;
 
-    static constexpr const char* local_config_rel_paths[] = {"tools/chaosviewer.config.json", "chaosviewer.config.json"};
+    static constexpr const char* local_config_rel_paths[] = {"tools/lagoon.config.json", "lagoon.config.json"};
 
     [[nodiscard]] static std::optional<ProjectConfig> load_from_local_repo(const std::filesystem::path& local_repo);
     void overlay_nonempty(const ProjectConfig& other);
@@ -97,7 +97,7 @@ struct ChaosDb {
     [[nodiscard]] const ChaosFunction* find_by_name(std::string_view name) const;
 };
 
-[[nodiscard]] Result<ChaosDb> parse_chaos_db_json(std::string_view text);
+[[nodiscard]] Result<ChaosDb> parse_lagoon_db_json(std::string_view text);
 [[nodiscard]] Result<ProjectConfig> parse_project_config_json(std::string_view text);
 [[nodiscard]] Result<FunctionDetail> parse_function_detail_json(std::string_view text);
 [[nodiscard]] std::string match_provenance_to_json(const MatchProvenance& value);

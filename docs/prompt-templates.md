@@ -6,7 +6,7 @@ pick them in the TUI and set a default.
 | Built-in id | When to use |
 |-------------|-------------|
 | **`lagoon`** | **Default stock** — match task + **`author`** + **`matchProvenance`** + MATCH_RESULT attempt tree |
-| **`lagoon-experimental`** | **Alias** of `lagoon` (older configs may still select `chaos-viewer` or `chaos-experimental`) |
+| **`lagoon-experimental`** | **Alias** of `lagoon` |
 
 Both built-ins render the same body. Custom user templates are never auto-switched.
 
@@ -43,7 +43,7 @@ On the **Prompt** page (`4`):
 | `y` | Cycle **reasoning** level: `high` → `medium` → `low` → `none` |
 | `w` | Cycle **harness** preset: `grok-build` · `cursor-agent` · `claude-code` · `codex` · `opencode` · `antigravity` · `manual` |
 | `c` | Copy rendered prompt |
-| `g` | Launch the **default** coding agent in a new terminal (chaos stays open) |
+| `g` | Launch the **default** coding agent in a new terminal (lagoon stays open) |
 | `Shift+g` | **Agent picker**: Grok / Codex / Claude / Cursor / OpenCode / Antigravity · enter launch · **`d`** set default |
 | `d` | Toggle **stored near-miss drafts** (details `draft` and/or local `nearmiss/db.jsonl`) — off = ignore them |
 | `h` | Toggle **decompiler** (Hex-Rays dump, Ghidra dump, live IDA MCP) |
@@ -81,7 +81,7 @@ cleanup (review runbook, idiomatic readable C++, byte-match). See
 template manually.
 
 **Compiler / verify are not hard-coded in the CLI.** They come from the atlas
-`project` block, with `local_repo`’s `tools/chaosviewer.config.json` overlaying
+`project` block, with `local_repo`’s `tools/lagoon.config.json` overlaying
 non-empty fields when present. Update that JSON (or regenerate the atlas) when
 the decomp changes its matching pin.
 

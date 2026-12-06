@@ -28,13 +28,13 @@ TEST_CASE("github parse and source equivalence") {
 }
 
 TEST_CASE("details base keeps a trailing separator") {
-    const auto path = chaos::DataSource::from_input("C:/atlas/chaos-db.json");
+    const auto path = chaos::DataSource::from_input("C:/atlas/lagoon-db.json");
     const auto base = chaos::details_base_from_source(path);
     CHECK((base.ends_with("details/") || base.ends_with("details\\")));
     chaos::DataSource url;
     url.kind = chaos::DataSourceKind::Url;
-    url.text = "https://raw.githubusercontent.com/o/r/chaos-data/chaos-db.json";
-    CHECK(chaos::details_base_from_source(url) == "https://raw.githubusercontent.com/o/r/chaos-data/details/");
+    url.text = "https://raw.githubusercontent.com/o/r/lagoon-data/lagoon-db.json";
+    CHECK(chaos::details_base_from_source(url) == "https://raw.githubusercontent.com/o/r/lagoon-data/details/");
 }
 
 TEST_CASE("provenance json roundtrip") {
@@ -83,7 +83,7 @@ TEST_CASE("project profiles roundtrip") {
     CHECK(again.projects[0].convention == chaos::Convention::Experimental);
     CHECK(again.projects[0].local_repo == "/tmp/my-decomp");
     CHECK(chaos::ProjectStore::suggest_id("https://github.com/you/sm64ds-decomp") == "sm64ds-decomp");
-    CHECK(chaos::ProjectStore::suggest_id("https://raw.githubusercontent.com/you/electroplankton-decomp/chaos-data/chaos-db.json") == "electroplankton-decomp");
+    CHECK(chaos::ProjectStore::suggest_id("https://raw.githubusercontent.com/you/electroplankton-decomp/lagoon-data/lagoon-db.json") == "electroplankton-decomp");
     CHECK_FALSE(chaos::sanitize_project_id("bad id").ok());
 }
 

@@ -63,13 +63,13 @@ std::string details_base_from_source(const DataSource& source) {
     return source.text.substr(0, slash + 1) + "details/";
 }
 
-Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, const LoadRequest& request) {
+Result<std::pair<ChaosDb, DataSource>> load_lagoon_db(const HttpClient& client, const LoadRequest& request) {
     if (request.preferred_atlas_url != nullptr) {
         const std::string url = trim_copy(*request.preferred_atlas_url);
         if (!url.empty()) {
             auto body = fetch_text(client, url, request.fresh);
             if (body.ok()) {
-                auto db = parse_chaos_db_json(body.value());
+                auto db = parse_lagoon_db_json(body.value());
                 if (db.ok()) {
                     DataSource source;
                     source.kind = DataSourceKind::Url;
@@ -80,7 +80,7 @@ Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, c
         }
     }
     if (request.repo != nullptr) {
-        auto discovered = discover_chaos_db(client, *request.repo, request.branch);
+        auto discovered = discover_lagoon_db(client, *request.repo, request.branch);
         if (!discovered.ok()) {
             return Result<std::pair<ChaosDb, DataSource>>::failure(discovered.message());
         }
@@ -96,7 +96,7 @@ Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, c
     const std::string& input = *request.input;
     if (input.find("github.com/") != std::string::npos && input.find("raw.githubusercontent.com") == std::string::npos &&
         !ends_with(input, ".json")) {
-        auto discovered = discover_chaos_db(client, input, request.branch);
+        auto discovered = discover_lagoon_db(client, input, request.branch);
         if (!discovered.ok()) {
             return Result<std::pair<ChaosDb, DataSource>>::failure(discovered.message());
         }
@@ -111,9 +111,9 @@ Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, c
         if (!text.ok()) {
             return Result<std::pair<ChaosDb, DataSource>>::failure(text.message());
         }
-        auto db = parse_chaos_db_json(text.value());
+        auto db = parse_lagoon_db_json(text.value());
         if (!db.ok()) {
-            return Result<std::pair<ChaosDb, DataSource>>::failure("parse chaos-db.json");
+            return Result<std::pair<ChaosDb, DataSource>>::failure("parse lagoon-db.json");
         }
         return std::make_pair(std::move(db.value()), std::move(source));
     }
@@ -122,7 +122,7 @@ Result<std::pair<ChaosDb, DataSource>> load_chaos_db(const HttpClient& client, c
         if (!body.ok()) {
             return Result<std::pair<ChaosDb, DataSource>>::failure(body.message());
         }
-        auto db = parse_chaos_db_json(body.value());
+        auto db = parse_lagoon_db_json(body.value());
         if (!db.ok()) {
             return Result<std::pair<ChaosDb, DataSource>>::failure(db.message());
         }
