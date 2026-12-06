@@ -3,7 +3,7 @@
 This CLI is schema-compatible with
 [Chaos Viewer `ADAPTING.md`](https://github.com/tangosdev/chaos-viewer/blob/master/ADAPTING.md).
 
-## `chaos-db.json` (required)
+## `lagoon-db.json` (required)
 
 ```json
 {
@@ -57,7 +57,7 @@ This CLI is schema-compatible with
 
 | Field | Meaning |
 |---|---|
-| **`author`** | **Who** matched it (GitHub login). Classic chaos-viewer credit / colors. |
+| **`author`** | **Who** matched it (GitHub login). Credit shown on the function. |
 | **`matchProvenance`** | **How** it was matched (experimental). Method only — no operator name. |
 
 Do not put the operator in both places. Credit = `author` only.
@@ -123,10 +123,10 @@ Hypothesis to measure: focused sessions may land matches more often than batch.
 
 When given a GitHub repo URL, the CLI probes (first hit wins):
 
-1. Explicit branch `chaos-db.json` / `data/chaos-db.json` (if `--branch` set)
-2. `chaos-data` branch: `chaos-db.json`, `data/chaos-db.json`
-3. `main` / `master`: `data/chaos-db.json`, `chaos-db.json`, `docs/chaos-db.json`
-4. GitHub Pages: `data/chaos-db.json`, `chaos-db.json`
+1. Explicit branch `lagoon-db.json` / `data/lagoon-db.json` (if `--branch` set)
+2. `lagoon-data` branch: `lagoon-db.json`, `data/lagoon-db.json`
+3. `main` / `master`: `data/lagoon-db.json`, `lagoon-db.json`, `docs/lagoon-db.json`
+4. GitHub Pages: `data/lagoon-db.json`, `lagoon-db.json`
 
 ## Priority rules (match web viewer)
 

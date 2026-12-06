@@ -38,7 +38,7 @@ std::string prompt_header_with_provenance(const ProjectConfig& project, std::siz
     std::string author_line;
     if (author == "YOUR_GITHUB_LOGIN") {
         author_line =
-            "  author     = REQUIRED credit field: operator GitHub login (same as classic chaos-viewer).\n"
+            "  author     = REQUIRED credit field: operator GitHub login.\n"
             "               Put it on MATCH_RESULT.author — NOT inside matchProvenance.";
     } else {
         author_line = "  author     = REQUIRED credit: already set to \"" + author +

@@ -8,7 +8,7 @@ This file is the warehouse. In the TUI, page **`5` Tools** shows the same
 instruments as **cards** (filter with `n`; ★ = present under `local_repo`).
 
 Names like `match.py` / `bank.py` are **typical** instrument names used by
-Chaos Viewer–compatible decomps. A given repo may implement a subset, rename
+Decomp repos that publish a Lagoon atlas. A given repo may implement a subset, rename
 scripts, or add more — the **roles** stay the same.
 
 ---
@@ -20,7 +20,7 @@ flowchart TB
   subgraph products["Viewers / publishers"]
     WEB["chaos-viewer web<br/>Vite React UI"]
     CLI["Lagoon<br/>binary: lagoon"]
-    ALAS_PUB["chaos-db.json + details/*<br/>published on GitHub / CDN"]
+    ALAS_PUB["lagoon-db.json + details/*<br/>published on GitHub / CDN"]
   end
 
   subgraph decomp["Generic decomp repo local_repo"]
@@ -55,7 +55,7 @@ flowchart TB
 | Piece | Role |
 |-------|------|
 | **Decomp repo** | Source of truth for C, symbols, verify, ledgers, optional automation |
-| **chaos-db + details** | Published progress atlas (no ROM bytes) |
+| **lagoon-db + details** | Published progress atlas (no ROM bytes) |
 | **chaos-viewer (web)** | Browser UI + original prompt shape |
 | **Lagoon** | Terminal browse + prompt factory + agent launch |
 | **Agents** | Do the matching work in `local_repo` |
@@ -142,8 +142,8 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  GEN["scripts/generate-chaos-db.py<br/>or decomp tools/chaos_db_*"]
-  DATA["data/chaos-db.json"]
+  GEN["scripts/generate-lagoon-db.py<br/>or decomp tools/lagoon_db_*"]
+  DATA["data/lagoon-db.json"]
   DET["public/details/*.json"]
   APP["src/App.tsx<br/>prompt builder parity"]
   BUB["Bubbles"]
@@ -164,7 +164,7 @@ CLI built-in template **`lagoon`** mirrors the web prompt shape. Alias
 
 ## 3. Generic decomp repo — layout
 
-One checkout = one game. Chaos points at it via project **`local_repo`**.
+One checkout = one game. Lagoon points at it via project **`local_repo`**.
 
 ```text
 decomp-repo/
@@ -178,11 +178,11 @@ decomp-repo/
   arm9/ · arm7/ · …         # extracted bins (local; often gitignored)
   ghidra_out/               # optional decompiler C dumps (local)
   CLAIMS.md                 # optional lock mirror
-  chaos-db.json             # optional committed atlas (or CI artifact)
+  lagoon-db.json             # optional committed atlas (or CI artifact)
   details/                  # optional committed detail chunks
 ```
 
-Exact folder names vary (`progress/` vs `config/`, etc.). Chaos only requires a
+Exact folder names vary (`progress/` vs `config/`, etc.). Lagoon only requires a
 **published atlas** to browse; the rest is for agents + verify + logging.
 
 ---
@@ -212,7 +212,7 @@ flowchart TB
   end
 
   subgraph atlas["Published atlas"]
-    DB["chaos-db.json"]
+    DB["lagoon-db.json"]
     DETAILS["details/*.json"]
   end
 
@@ -222,7 +222,7 @@ flowchart TB
   SYM --> DETAILS
   BIN --> DETAILS
   DRAFT -.->|enrich details| DETAILS
-  GHIDRA -.->|prompt only| CLI["chaos prompt"]
+  GHIDRA -.->|prompt only| CLI["lagoon prompt"]
 ```
 
 | Store | Role |
@@ -232,7 +232,7 @@ flowchart TB
 | **Final ledger** | Who/how when a match is banked (`matchProvenance`, author, …) |
 | **Attempt tree** | Every try (dead ends too) — experimental |
 | **Near-miss store** | Best incomplete C (file, db, or detail `draft`) |
-| **chaos-db + details** | What viewers load |
+| **lagoon-db + details** | What viewers load |
 
 ### 4b. ROM → binaries → inspect
 
@@ -265,23 +265,23 @@ flowchart TB
   LEDGER --> ATAS_GEN["atlas generator"]
   SRC2 --> ATAS_GEN
   SYM2["symbols"] --> ATAS_GEN
-  ALAS_GEN --> DB2["chaos-db.json"]
+  ALAS_GEN --> DB2["lagoon-db.json"]
 ```
 
 | Role | Typical tools | Required? |
 |------|---------------|-----------|
-| **Verify** | `match.py`, project `verify_command` in chaosviewer config | **yes** for real matches |
+| **Verify** | `match.py`, project `verify_command` in lagoon config | **yes** for real matches |
 | **Log every try** | `log_attempt.py` + attempt-tree library | experimental |
 | **Bank final match** | `bank.py` (+ provenance helpers) | if you enforce how-records |
 | **Progress report** | `progress.py` | nice-to-have |
 | **PR hygiene** | `pr_validate.py` | CI |
-| **Atlas (CI-safe)** | `chaos_db_ci.py` — no ROM, committed data only | for publish |
-| **Atlas (full)** | `generate-chaos-db.py` / `generate_details.py` — may need bins | for rich details |
-| **Project blurb** | `chaosviewer.config.json` — name, github, rules, verify_command | for good prompts |
+| **Atlas (CI-safe)** | `lagoon_db_ci.py` — no ROM, committed data only | for publish |
+| **Atlas (full)** | `generate-lagoon-db.py` / `generate_details.py` — may need bins | for rich details |
+| **Project blurb** | `lagoon.config.json` — name, github, rules, verify_command | for good prompts |
 
-### 4d. Optional automation tier (not required for chaos)
+### 4d. Optional automation tier (not required for Lagoon)
 
-Some repos add free or multi-tier matchers. Chaos does **not** run these; agents
+Some repos add free or multi-tier matchers. Lagoon does **not** run these; agents
 or operators do.
 
 ```mermaid
@@ -290,7 +290,7 @@ flowchart TB
   WL["worklist builder"]
   FREE["free matchers<br/>clone · template · m2c · permuter"]
   LLM["cheap LLM pass<br/>cascade-style"]
-  AGENT2["interactive agent<br/>from chaos prompt"]
+  AGENT2["interactive agent<br/>from a Lagoon prompt"]
   VERIFY2["match / verify"]
 
   TRI --> WL
@@ -312,14 +312,14 @@ flowchart TB
 | Knowledge base | tips file/db to shrink prompts |
 | Batch harnesses | overnight sweeps, multi-function scripts |
 
-Use them only if your decomp has them. Focused **chaos → agent → match → bank**
+Use them only if your decomp has them. Focused **Lagoon → agent → match → bank**
 needs none of this tier.
 
 ### 4e. Coordination
 
 | Role | Typical |
 |------|---------|
-| Claims client | `claims.py` or chaos `claims` CLI / TUI |
+| Claims client | `claims.py` or lagoon `claims` CLI / TUI |
 | CLAIMS.md | human-readable lock mirror in-repo |
 
 ### 4f. Ghidra (optional)
@@ -327,26 +327,26 @@ needs none of this tier.
 | Artifact | Role |
 |----------|------|
 | Ghidra project + dump script | Export approximate C per address |
-| `ghidra_out/0xXXXXXXXX.c` | Consumed by chaos Prompt **`h`** when present |
+| `ghidra_out/0xXXXXXXXX.c` | Consumed by Lagoon Prompt **`h`** when present |
 | targets list | Which functions to dump |
 
 Scaffolds are **hints**, not matches. Verify still decides.
 
 ---
 
-## 5. Chaos ↔ decomp contract
+## 5. Lagoon ↔ decomp contract
 
-What chaos actually needs from a repo:
+What Lagoon actually needs from a repo:
 
 ```mermaid
 flowchart LR
   subgraph required["To browse"]
-    ATAS["Published chaos-db.json<br/>+ details base URL or path"]
+    ATAS["Published lagoon-db.json<br/>+ details base URL or path"]
   end
 
   subgraph for_agents["To launch agents well"]
     LOCAL["projects.toml local_repo"]
-    CFG["chaosviewer-style project text<br/>in atlas project block or config"]
+    CFG["lagoon-style project text<br/>in atlas project block or config"]
   end
 
   subgraph for_prompts["To enrich prompts"]
@@ -361,7 +361,7 @@ flowchart LR
     BANK2["bank → final provenance"]
   end
 
-  ALAS --> CLI["chaos"]
+  ALAS --> CLI["lagoon"]
   LOCAL --> CLI
   DET --> CLI
   DRAFT2 --> CLI
@@ -370,9 +370,9 @@ flowchart LR
   MATCH_RESULT --> LOG2
 ```
 
-| Chaos feature | Decomp side |
+| Lagoon feature | Decomp side |
 |---------------|-------------|
-| Load atlas | `chaos-db.json` (+ details) anywhere HTTP or path |
+| Load atlas | `lagoon-db.json` (+ details) anywhere HTTP or path |
 | Project profile | `source` + optional `local_repo` + `convention` |
 | Prompt verify lines | `project.verifyCommand` / rules in atlas or config |
 | Drafts `d` | detail `draft` or NONMATCHING C surfaced in details |
@@ -393,7 +393,7 @@ flowchart TB
   end
 
   subgraph exp["convention = experimental"]
-    E1["Browse + chaos-experimental prompt"]
+    E1["Browse + lagoon-experimental prompt"]
     E2["author + matchProvenance"]
     E3["MATCH_RESULT every try"]
     E4["Attempt tree + bank provenance tools"]
@@ -411,16 +411,16 @@ discipline; it does not replace verify or src/.
 ```mermaid
 sequenceDiagram
   participant You
-  participant Chaos as chaos CLI
+  participant Lagoon as lagoon CLI
   participant Agent as coding agent
   participant Verify as match / verify
   participant Log as attempt log optional
   participant Bank as bank optional
   participant Atlas as atlas generator
 
-  You->>Chaos: load project · batch · Prompt
-  Chaos->>Chaos: drafts · provenance pickers if experimental
-  Chaos->>Agent: copy or g launch
+  You->>Lagoon: load project · batch · Prompt
+  Lagoon->>Lagoon: drafts · provenance pickers if experimental
+  Lagoon->>Agent: copy or g launch
   Agent->>Agent: edit src or draft
   Agent->>Verify: compile + compare
   Verify-->>Agent: match / near_miss / error
@@ -428,8 +428,8 @@ sequenceDiagram
   alt matched
     Agent->>Bank: record final how + credit
   end
-  You->>Atlas: regen chaos-db
-  You->>Chaos: u refresh
+  You->>Atlas: regen lagoon-db
+  You->>Lagoon: u refresh
 ```
 
 ---
@@ -451,9 +451,9 @@ flowchart TB
   FREE["optional free/LLM automation"] --> DRAFT["C draft"]
   AGENT["agent"] --> SRC["src/"]
   DRAFT --> SRC
-  GOUT --> PROMPT["chaos prompt"]
+  GOUT --> PROMPT["lagoon prompt"]
   DETAILS --> PROMPT
-  ALAS["chaos-db"] --> CLI["chaos TUI / web"]
+  ALAS["lagoon-db"] --> CLI["lagoon TUI / web"]
   CLI --> PROMPT
   PROMPT --> AGENT
 
@@ -495,7 +495,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  G["chaos g / Shift+g"]
+  G["lagoon g / Shift+g"]
   G --> GROK["grok"]
   G --> CODEX["codex"]
   G --> CLAUDE["claude"]
@@ -516,7 +516,7 @@ Models (`m` picker): fixed slug list in CLI config (not per-game).
 flowchart LR
   API["Claims HTTP API"]
   MD["CLAIMS.md"]
-  LAGOON_C["chaos claims / TUI"]
+  LAGOON_C["lagoon claims / TUI"]
   TOOL_C["decomp claims tool"]
   FOOT["prompt lock footer"]
 
@@ -532,7 +532,7 @@ flowchart LR
 
 ### Core (most people)
 
-- [ ] Published `chaos-db.json` (+ details)
+- [ ] Published `lagoon-db.json` (+ details)
 - [ ] `lagoon` TUI browse / batch / prompt
 - [ ] `local_repo` set for agent cwd
 - [ ] Verify tool (`match.py` or equivalent)
@@ -551,7 +551,7 @@ flowchart LR
 
 - [ ] CI-safe atlas generator
 - [ ] Details generator (if you publish disasm)
-- [ ] `chaosviewer.config.json` (or atlas `project` block)
+- [ ] `lagoon.config.json` (or atlas `project` block)
 
 ### Optional factory
 
@@ -561,7 +561,7 @@ flowchart LR
 - [ ] Claims client
 - [ ] Ghidra dumps
 
-### Chaos-only setup (once)
+### Lagoon-only setup (once)
 
 - [ ] `projects.toml` profile
 - [ ] default template / agent bins
@@ -573,7 +573,7 @@ flowchart LR
 
 | Pain | Look at | Ignore |
 |------|---------|--------|
-| Too many chaos knobs | CLI Prompt + `config.toml` | factory automation |
+| Too many Lagoon knobs | CLI Prompt + `config.toml` | factory automation |
 | Attempts not logged | attempt log tool + agent discipline | more models |
 | Atlas stale | atlas generator + `u` | claims |
 | Bad match rate | verify, drafts, Ghidra, agent skill | new log fields |
@@ -585,11 +585,11 @@ flowchart LR
 
 | Location | Contents |
 |----------|----------|
-| `chaos-viewer-cli/src/*` | CLI modules (§1) |
+| `src/*` | CLI modules (§1) |
 | `~/.config/lagoon/` | CLI state |
-| chaos-viewer web tree | UI + optional generate-chaos-db |
+| chaos-viewer web tree | UI + optional generate-lagoon-db |
 | **`local_repo/`** | Generic decomp: tools, src, config, bins, ledgers |
-| Published atlas URL/path | What chaos loads to browse |
+| Published atlas URL/path | What Lagoon loads to browse |
 
 When you add an instrument to a decomp, classify it by **role** (§4) and hang it
 on the generic graphs — not under a game name.

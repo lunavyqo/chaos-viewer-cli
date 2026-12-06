@@ -11,7 +11,7 @@ Related detail docs:
 
 | Doc | Scope |
 |-----|--------|
-| [`schema.md`](schema.md) | `chaos-db.json` fields, provenance, attempt log |
+| [`schema.md`](schema.md) | `lagoon-db.json` fields, provenance, attempt log |
 | [`projects.md`](projects.md) | Multi-repo profiles, conventions |
 | [`prompt-templates.md`](prompt-templates.md) | Templates + provenance pickers |
 | [`claims-api.md`](claims-api.md) | Optional lock coordinator |
@@ -27,7 +27,7 @@ prompt factory** that sits between published atlas data and your matching tools.
 flowchart TB
   subgraph remote["Remote / published"]
     GH["GitHub decomp repo"]
-    ATLAS["chaos-db.json + details/*.json"]
+    ATLAS["lagoon-db.json + details/*.json"]
     CLAIMS["Claims API optional"]
   end
 
@@ -113,7 +113,7 @@ flowchart LR
 
 | Module | Responsibility |
 |--------|----------------|
-| `load` / `discover` / `http` | Find and fetch `chaos-db` + detail chunks |
+| `load` / `discover` / `http` | Find and fetch `lagoon-db` + detail chunks |
 | `schema` | Atlas types (`ChaosFunction`, `matchProvenance`, …) |
 | `projects` | Saved multi-repo profiles + convention + `local_repo` |
 | `conventions` | default vs experimental tracking rules |
@@ -130,7 +130,7 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Setup: chaos
+  [*] --> Setup: lagoon
   Setup --> Overview: load project / URL / path
   Overview --> Priorities: 2
   Priorities --> Overview: 1
@@ -209,11 +209,11 @@ grouped by **where they live** and **how often you touch them**.
 | `LAGOON_GHIDRA_DIR` | Force ghidra dump path |
 | `LAGOON_PROJECT` / CLI flags | Non-TUI selection |
 
-### E. Outside chaos (decomp owns these)
+### E. Outside Lagoon (decomp owns these)
 
 | Artifact | What |
 |----------|------|
-| `chaos-db.json` | Published progress atlas |
+| `lagoon-db.json` | Published progress atlas |
 | `details/*.json` | Per-module disasm / drafts |
 | `ghidra_out/` | Optional decompiler scaffolds |
 | `config/match_attempts.jsonl` | Experimental attempt tree (metadata) |
@@ -286,11 +286,11 @@ flowchart LR
   TRY["One matching try"]
   TRY --> C["C source in decomp"]
   TRY --> V{"verify"}
-  V -->|match| ATLAS2["chaos-db regen later"]
+  V -->|match| ATLAS2["lagoon-db regen later"]
   V -->|near_miss| DRAFT2["draft / NONMATCHING"]
   TRY --> NODE["MATCH_RESULT node"]
   NODE --> JSONL["match_attempts.jsonl"]
-  ATLAS2 --> WEB["web viewer / next chaos load"]
+  ATLAS2 --> WEB["web viewer / next Lagoon load"]
 ```
 
 | Store | Size | Role |
@@ -306,7 +306,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph def["convention = default"]
-    D1["Browse like chaos-viewer"]
+    D1["Browse the atlas"]
     D2["Prompt lagoon"]
     D3["author credit only"]
     D4["No MATCH_RESULT required"]
@@ -372,7 +372,7 @@ flowchart TD
 ## 10. One-screen cheatsheet
 
 ```text
-LOAD        projects.toml source → chaos-db + details
+LOAD        projects.toml source → lagoon-db + details
 BROWSE      Overview / Priorities → batch[b]
 PROMPT      template[t] drafts[d/h] provenance[m/y/w] copy[c] agent[g]
 WORK        agent in local_repo → verify

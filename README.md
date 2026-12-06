@@ -1,7 +1,7 @@
 # Lagoon
 
 A terminal progress atlas for matching-decompilation projects. Point it at any
-project that publishes Chaos Viewer data (`chaos-db.json`), then browse modules
+project that publishes a Lagoon atlas (`lagoon-db.json`), then browse modules
 and functions, rank what is worth matching next, build AI matching prompts, and
 watch optional live claims.
 
@@ -10,7 +10,7 @@ Schema-compatible with that project's `ADAPTING.md` data format.
 
 ## Status
 
-**v0.1.0** — Binary name: `lagoon`. Schema-compatible with Chaos Viewer atlases.
+**v0.1.0** — Binary name: `lagoon`. Atlases are `lagoon-db.json`.
 
 ## Install
 
@@ -77,8 +77,8 @@ cmake --build --preset release
 ```bash
 # Interactive TUI (default)
 lagoon
-lagoon --input path/to/chaos-db.json
-lagoon --input https://example.com/chaos-db.json
+lagoon --input path/to/lagoon-db.json
+lagoon --input https://example.com/lagoon-db.json
 lagoon --repo https://github.com/you/your-decomp
 
 # Multi-repo profiles (saved under ~/.config/lagoon/projects.toml)
@@ -90,9 +90,9 @@ lagoon --project sm64ds
 # TUI: p opens the projects hub; active project resumes on next launch
 
 # Non-interactive
-lagoon stats --input path/to/chaos-db.json
-lagoon list --input path/to/chaos-db.json --priority nearly
-lagoon prompt --input path/to/chaos-db.json --id 'module:0x02000000'
+lagoon stats --input path/to/lagoon-db.json
+lagoon list --input path/to/lagoon-db.json --priority nearly
+lagoon prompt --input path/to/lagoon-db.json --id 'module:0x02000000'
 lagoon prompt --id '…' --template short
 lagoon templates list
 lagoon templates default short

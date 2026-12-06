@@ -13,7 +13,7 @@
 ## Important: what gets saved
 
 Profiles store the **source you typed** (GitHub repo URL or path), **not** the
-discovered raw `chaos-db.json` URL. That way switching projects re-runs discovery
+discovered raw `lagoon-db.json` URL. That way switching projects re-runs discovery
 for the right repo instead of reloading a stashed electroplankton/sm64 raw file.
 
 Suggested ids use the **repo name** (`sm64ds-decomp`), never a mangled full URL.
@@ -48,7 +48,7 @@ Fallback if a profile has no `local_repo`: `grok_default_repo` in
 
 ### Isolated agent worktrees (parallel mass-batcher)
 
-When you press **`g`** (or launch agents from the mass batcher), chaos does **not**
+When you press **`g`** (or launch agents from the mass batcher), lagoon does **not**
 point every window at `local_repo` itself. By default it runs:
 
 ```text
@@ -81,12 +81,12 @@ git -C ~/path/to/decomp worktree prune
 ### Local config overlays atlas project metadata
 
 When `local_repo` is set and the checkout has
-`tools/chaosviewer.config.json` (or `chaosviewer.config.json` at the repo
+`tools/lagoon.config.json` (or `lagoon.config.json` at the repo
 root), **non-empty fields from that file win** over the atlas `project` block
 when building prompts (compiler line, verify command, setup, rules, claims
 URLs, …). Keep that file in sync with the decomp’s real matching pin (e.g.
 sm64ds docs / `match.py` default `2004/b56`) so agents are not steered by a
-stale chaos-db `COMPILER:` / `--version` string.
+stale lagoon-db `COMPILER:` / `--version` string.
 
 ## Conventions
 
@@ -143,7 +143,7 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
    │     └─ 01JD…  matched      parent=01JC…  continued from best near-miss
    ```
 
-   Full history stays out of `chaos-db.json` (size); the atlas keeps lean credit
+   Full history stays out of `lagoon-db.json` (size); the atlas keeps lean credit
    + final how. The jsonl is where the tree lives.
 
 3. **Stock prompt `lagoon`** (and alias `lagoon-experimental`)  
@@ -158,8 +158,8 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
 # Add profiles
 lagoon projects add sm64ds --source https://github.com/tangosdev/sm64ds-decomp --use-now
 lagoon projects add my-exp --source https://github.com/you/my-repo --convention experimental
-lagoon projects add electro --source /path/to/electroplankton/chaos-db.json
-lagoon projects add ep-url --source https://raw.githubusercontent.com/…/chaos-db.json
+lagoon projects add electro --source /path/to/electroplankton/lagoon-db.json
+lagoon projects add ep-url --source https://raw.githubusercontent.com/…/lagoon-db.json
 
 # List / select / convention / local_repo
 lagoon projects list

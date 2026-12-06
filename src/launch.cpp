@@ -702,7 +702,7 @@ std::string agent_shell_command(AgentKind agent, const std::filesystem::path& bi
         if (grok_mode == GrokLaunchMode::Run) {
             cmd += " --prompt-file " + shell_single_quote(shell_path(prompt_path)) + " --verbatim";
             work.push_back(cmd);
-            return join_strings(work, " && ") + "; status=$?; echo; echo '[chaos] agent exited '$status' — press return to close'; read _";
+            return join_strings(work, " && ") + "; status=$?; echo; echo '[lagoon] agent exited '$status' — press return to close'; read _";
         }
         cmd += " --fullscreen --verbatim " + shell_single_quote(boot);
     } else if (agent == AgentKind::Codex) {

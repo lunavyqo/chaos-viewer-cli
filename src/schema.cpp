@@ -286,11 +286,11 @@ Result<ProjectConfig> parse_project_config_json(std::string_view text) {
     }
 }
 
-Result<ChaosDb> parse_chaos_db_json(std::string_view text) {
+Result<ChaosDb> parse_lagoon_db_json(std::string_view text) {
     try {
         const auto json = nlohmann::json::parse(text);
         if (!json.is_object() || !json.contains("stats") || !json.at("stats").is_object()) {
-            return Result<ChaosDb>::failure("parse chaos-db.json");
+            return Result<ChaosDb>::failure("parse lagoon-db.json");
         }
         ChaosDb db;
         db.generated_at = json_string_or_empty(json, "generatedAt");
@@ -312,7 +312,7 @@ Result<ChaosDb> parse_chaos_db_json(std::string_view text) {
         }
         return db;
     } catch (const std::exception& error) {
-        return Result<ChaosDb>::failure(std::string("parse chaos-db.json: ") + error.what());
+        return Result<ChaosDb>::failure(std::string("parse lagoon-db.json: ") + error.what());
     }
 }
 

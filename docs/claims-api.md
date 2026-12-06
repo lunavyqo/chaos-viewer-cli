@@ -113,5 +113,5 @@ lagoon claims list --api https://your-coordinator.example/api/claims
 ## Building your own coordinator
 
 You can run any service that implements the table above. Point
-`project.claimsApi` at it in the published `chaos-db.json`. The CLI and
-chaos-viewer will talk to it the same way — no special casing for any vendor.
+`project.claimsApi` at it in the published `lagoon-db.json`. The CLI and
+the web viewer will talk to it the same way — no special casing for any vendor.

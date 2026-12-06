@@ -567,7 +567,7 @@ void App::load_explicit(const std::string* input, const std::string* repo, const
     request.input = input;
     request.repo = repo;
     request.branch = branch;
-    auto loaded = load_chaos_db(client, request);
+    auto loaded = load_lagoon_db(client, request);
     if (!loaded) {
         status = loaded.message();
         return;
@@ -609,7 +609,7 @@ void App::load_from_profile(const ProjectProfile& profile) {
     request.repo = repo_ptr;
     request.branch = branch_ptr;
     request.preferred_atlas_url = preferred_ptr;
-    auto loaded = load_chaos_db(client, request);
+    auto loaded = load_lagoon_db(client, request);
     if (!loaded) {
         status = loaded.message();
         return;
@@ -1070,7 +1070,7 @@ void App::on_key(const Key& key) {
             request.input = source->kind == DataSourceKind::Path ? &source->text : nullptr;
             request.repo = source->kind == DataSourceKind::Url ? &source->text : nullptr;
             request.fresh = true;
-            auto loaded = load_chaos_db(client, request);
+            auto loaded = load_lagoon_db(client, request);
             if (loaded) {
                 db = std::move(loaded.value().first);
                 source = std::move(loaded.value().second);
