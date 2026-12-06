@@ -1,7 +1,6 @@
-# Rust
+# Build
+/build/
 /target/
-**/*.rs.bk
-Cargo.lock.bak
 
 # OS / editor
 .DS_Store

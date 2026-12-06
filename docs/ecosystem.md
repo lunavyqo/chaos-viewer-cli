@@ -64,24 +64,24 @@ flowchart TB
 
 ---
 
-## 1. chaos-viewer-cli — every Rust module
+## 1. chaos-viewer-cli — C++ translation units
 
 ```mermaid
 flowchart TB
-  MAIN["main.rs<br/>CLI: tui · stats · list · prompt · projects · templates · claims"]
-  TUI["tui/mod.rs + theme.rs<br/>Setup · Overview · Priorities · Prompt · Claims"]
-  LOAD["load.rs<br/>atlas + detail chunks + prewarm"]
-  DISC["discover.rs<br/>GitHub path probes"]
-  HTTP["http.rs<br/>reqwest gzip client"]
-  SCHEMA["schema.rs<br/>ChaosDb · ChaosFunction · ProjectConfig · MatchProvenance"]
-  PROJ["projects.rs<br/>projects.toml profiles"]
-  CONV["conventions.rs<br/>default vs experimental rules"]
-  PRIO["prioritize.rs<br/>nearly · scaffolded · biggest · smallest"]
-  PROMPT["prompt.rs<br/>builtin + experimental MATCH_RESULT body"]
-  TPL["templates.rs<br/>config.toml · user TOML · model picker list"]
-  CLAIMS["claims.rs<br/>list / try-lock · CLAIMS.md merge"]
-  LAUNCH["grok_launch.rs<br/>spawn agent terminal"]
-  CLIP["clipboard.rs"]
+  MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · projects · templates · claims"]
+  TUI["tui.cpp<br/>Setup · Overview · Priorities · Prompt · Claims · Tools"]
+  LOAD["load.cpp<br/>atlas + detail chunks + prewarm"]
+  DISC["discover.cpp<br/>GitHub path probes"]
+  HTTP["http.cpp<br/>WinHTTP / libcurl gzip client"]
+  SCHEMA["schema.cpp<br/>ChaosDb · ChaosFunction · ProjectConfig · MatchProvenance"]
+  PROJ["projects.cpp<br/>projects.toml profiles"]
+  CONV["conventions.cpp<br/>default vs experimental rules"]
+  PRIO["prioritize.cpp<br/>nearly · scaffolded · biggest · smallest"]
+  PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin + experimental MATCH_RESULT body"]
+  TPL["templates.cpp<br/>config.toml · user TOML · model picker list"]
+  CLAIMS["claims.cpp<br/>list / try-lock · CLAIMS.md merge"]
+  LAUNCH["launch.cpp<br/>spawn agent terminal"]
+  CLIP["clipboard.cpp"]
 
   MAIN --> TUI
   MAIN --> LOAD

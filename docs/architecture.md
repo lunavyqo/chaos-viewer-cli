@@ -82,7 +82,7 @@ flowchart TB
 flowchart LR
   subgraph ui["UI"]
     TUI2["tui/"]
-    MAIN["main.rs CLI"]
+    MAIN["src/cli/main.cpp"]
   end
 
   subgraph domain["Domain"]
@@ -94,7 +94,7 @@ flowchart LR
     TPL["templates"]
     PROJ["projects"]
     CLAIMS2["claims"]
-    LAUNCH2["grok_launch"]
+    LAUNCH2["launch"]
   end
 
   MAIN --> LOAD2
@@ -121,7 +121,7 @@ flowchart LR
 | `prompt` | Built-in prompt bodies (viewer + experimental) |
 | `templates` | User TOML templates + `config.toml` + provenance pickers |
 | `claims` | Optional lock list / try-lock session |
-| `grok_launch` | Spawn coding agent in a new terminal |
+| `launch` | Spawn coding agent in a new terminal |
 | `tui` | Screens, keys, batch, pickers |
 
 ---

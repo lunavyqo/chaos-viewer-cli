@@ -26,20 +26,24 @@ Do not add assistant or automation authorship trailers.
 Run before opening a PR:
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo build --release
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug --output-on-failure
+cmake --preset release
+cmake --build --preset release
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same gates on `main` and PRs.
+Warnings are errors (`-Wall -Wextra -Wpedantic -Wconversion -Werror` and the
+rest of the set in `CMakeLists.txt`). CI (`.github/workflows/ci.yml`) runs the
+debug configure, build, and test on Windows, Linux, and macOS.
 
 ## Releases
 
-Version lives in `Cargo.toml` (`package.version`). To publish:
+Version lives in `CMakeLists.txt` (`project(... VERSION ...)`) and
+`CHAOS_VERSION`. To publish:
 
 1. Cut `[Unreleased]` notes into a new `## [X.Y.Z]` section in `CHANGELOG.md`.
-2. Ensure `Cargo.toml` version matches.
+2. Ensure the CMake version and `CHAOS_VERSION` match.
 3. Merge to `main`, then tag and push:
 
    ```bash

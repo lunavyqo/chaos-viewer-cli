@@ -19,12 +19,12 @@ Schema-compatible with that project's `ADAPTING.md` data format.
 Download the archive for your platform from
 [GitHub Releases](https://github.com/lunavyqo/chaos-viewer-cli/releases):
 
-| Platform | Target triple |
+| Platform | Archive |
 |---|---|
-| Linux x86_64 | `x86_64-unknown-linux-gnu` |
-| Windows x86_64 | `x86_64-pc-windows-msvc` |
-| macOS Intel | `x86_64-apple-darwin` |
-| macOS Apple Silicon | `aarch64-apple-darwin` |
+| Linux x86_64 | `linux-x64` |
+| Windows x86_64 | `windows-x64` |
+| macOS Intel | `macos-x64` |
+| macOS Apple Silicon | `macos-arm64` |
 
 Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
 
@@ -61,12 +61,15 @@ Unpack and put `chaos` (or `chaos.exe`) on your `PATH`.
 
 ## Requirements
 
-- Rust 1.75+ (edition 2021; CI uses current stable)
+- CMake 3.25+, Ninja, and Clang with C++20 (`clang++`)
+- On Windows, Clang from LLVM-MinGW (UCRT)
+- On Linux and macOS, libcurl (development headers at build time)
 - Network access for remote data / claims (optional for pure local files)
 
 ```bash
-cargo build --release
-./target/release/chaos --help
+cmake --preset release
+cmake --build --preset release
+./build/release/chaos --help
 ```
 
 ## Usage
@@ -137,9 +140,9 @@ repo: tools by role, ledgers, agents, web viewer).
 ## Development
 
 ```bash
-cargo fmt
-cargo clippy --all-targets -- -D warnings
-cargo test
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug --output-on-failure
 ```
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
