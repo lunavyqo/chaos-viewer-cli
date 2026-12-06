@@ -1,4 +1,4 @@
-# Architecture map — chaos-viewer-cli
+# Architecture map — Lagoon
 
 One-page map of the whole system: what lives where, what talks to what, and
 which knobs matter. Use this when the TUI / config / provenance surface feels
@@ -31,7 +31,7 @@ flowchart TB
     CLAIMS["Claims API optional"]
   end
 
-  subgraph chaos["chaos binary TUI + CLI"]
+  subgraph lagoon["lagoon binary TUI + CLI"]
     LOAD["Load / discover atlas"]
     TUI["TUI browse · batch · prompt"]
     PROMPT["Prompt builder"]
@@ -39,7 +39,7 @@ flowchart TB
   end
 
   subgraph local["Your machine"]
-    CFG["~/.config/chaos/"]
+    CFG["~/.config/lagoon/"]
     REPO["local_repo decomp checkout"]
     GHIDRA["ghidra_out/ optional"]
     AGENT["Grok / Codex / Claude / Cursor / …"]
@@ -170,7 +170,7 @@ pick project → filter unmatched → b batch → Prompt
 Too many settings feel worse when they live in different places. Here they are
 grouped by **where they live** and **how often you touch them**.
 
-### A. Per-project (`~/.config/chaos/projects.toml`)
+### A. Per-project (`~/.config/lagoon/projects.toml`)
 
 | Knob | What | Touch often? |
 |------|------|--------------|
@@ -178,7 +178,7 @@ grouped by **where they live** and **how often you touch them**.
 | `convention` | `default` \| `experimental` | rare |
 | `local_repo` | Decomp checkout for agent cwd + ghidra | once per machine |
 
-### B. Global chaos prefs (`~/.config/chaos/config.toml`)
+### B. Global Lagoon prefs (`~/.config/lagoon/config.toml`)
 
 | Knob | What | Touch often? |
 |------|------|--------------|
@@ -204,10 +204,10 @@ grouped by **where they live** and **how often you touch them**.
 
 | Env | What |
 |-----|------|
-| `CHAOS_CLAIMS_*` | Claims session |
-| `CHAOS_HOME` | Config root override |
-| `CHAOS_GHIDRA_DIR` | Force ghidra dump path |
-| `CHAOS_PROJECT` / CLI flags | Non-TUI selection |
+| `LAGOON_CLAIMS_*` | Claims session |
+| `LAGOON_HOME` | Config root override |
+| `LAGOON_GHIDRA_DIR` | Force ghidra dump path |
+| `LAGOON_PROJECT` / CLI flags | Non-TUI selection |
 
 ### E. Outside chaos (decomp owns these)
 
@@ -258,8 +258,8 @@ flowchart TB
   DRAFT -->|yes| NM["NEAR-MISS block"]
   GH -->|yes| GD["GHIDRA block"]
   TPL2{"template"}
-  TPL2 -->|chaos-viewer| BV["builtin web-parity body"]
-  TPL2 -->|chaos-experimental| EX["same match body + MATCH_RESULT"]
+  TPL2 -->|lagoon| BV["builtin web-parity body"]
+  TPL2 -->|lagoon-experimental| EX["same match body + MATCH_RESULT"]
   TPL2 -->|user TOML| UT["header / function / footer"]
   NM --> OUT["Rendered prompt"]
   GD --> OUT
@@ -307,14 +307,14 @@ flowchart LR
 flowchart TB
   subgraph def["convention = default"]
     D1["Browse like chaos-viewer"]
-    D2["Prompt chaos-viewer"]
+    D2["Prompt lagoon"]
     D3["author credit only"]
     D4["No MATCH_RESULT required"]
   end
 
   subgraph exp["convention = experimental"]
     E1["Same browse"]
-    E2["Prompt chaos-experimental"]
+    E2["Prompt lagoon-experimental"]
     E3["author + matchProvenance"]
     E4["Attempt tree logging"]
     E5["Model / reasoning / harness pickers"]

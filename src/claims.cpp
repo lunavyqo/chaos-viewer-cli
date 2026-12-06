@@ -252,8 +252,8 @@ bool ClaimsSession::ready() const { return !trim_copy(token).empty(); }
 
 std::optional<ClaimsSession> ClaimsSession::from_env() {
     std::optional<std::string> token;
-    for (const char* key : {"CHAOS_CLAIMS_SESSION", "CHAOS_CLAIMS_API_KEY", "CHAOS_CLAIMS_KEY"}) {
-        if (auto value = env_var(key)) {
+    for (const char* key : {"CLAIMS_SESSION", "CLAIMS_API_KEY", "CLAIMS_KEY"}) {
+        if (auto value = product_env(key)) {
             if (!value->empty()) {
                 token = std::move(value);
                 break;
@@ -265,7 +265,7 @@ std::optional<ClaimsSession> ClaimsSession::from_env() {
     }
     ClaimsSession session;
     session.token = *token;
-    session.handle = env_var("CHAOS_CLAIMS_HANDLE").value_or("chaos-viewer-user");
+    session.handle = product_env("CLAIMS_HANDLE").value_or("lagoon-user");
     return session;
 }
 
@@ -279,7 +279,7 @@ std::optional<ClaimsSession> ClaimsSession::load() {
     }
     ClaimsSession session;
     session.token = saved->token;
-    session.handle = trim_copy(saved->handle).empty() ? "chaos-viewer-user" : saved->handle;
+    session.handle = trim_copy(saved->handle).empty() ? "lagoon-user" : saved->handle;
     return session;
 }
 
@@ -481,7 +481,7 @@ Result<std::string> ClaimsClient::instructions() const {
     }
     return "No instructions document at " + url +
            ".\nGeneric contract: GET " + base + " lists locks; POST " + base + "/try-lock, POST " + base +
-           "/{id}/renew, POST " + base + "/{id}/release with X-Api-Key.\nSee docs/claims-api.md in chaos-viewer-cli.";
+           "/{id}/renew, POST " + base + "/{id}/release with X-Api-Key.\nSee docs/claims-api.md in Lagoon.";
 }
 
 Result<WriteResponse> ClaimsClient::try_lock(const ClaimsSession& session, std::string_view module, std::uint64_t start, std::uint64_t end,
@@ -525,7 +525,7 @@ Result<ClaimsSession> ClaimsClient::exchange_github_token(std::string_view acces
         }
         ClaimsSession session;
         session.token = json.at("session").get<std::string>();
-        session.handle = "chaos-viewer-user";
+        session.handle = "lagoon-user";
         if (json.contains("handle") && json.at("handle").is_string() && !json.at("handle").get<std::string>().empty()) {
             session.handle = json.at("handle").get<std::string>();
         }

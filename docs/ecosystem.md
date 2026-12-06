@@ -1,9 +1,9 @@
 # Full ecosystem map — every moving part
 
-Literal inventory of the matching stack: chaos CLI, web viewer, **one generic
+Literal inventory of the matching stack: Lagoon, the web viewer, **one generic
 decomp repo**, agents, and optional services. Not tied to a specific game.
 
-Companion: [`architecture.md`](architecture.md) is the short “how chaos fits.”
+Companion: [`architecture.md`](architecture.md) is the short “how Lagoon fits.”
 This file is the warehouse. In the TUI, page **`5` Tools** shows the same
 instruments as **cards** (filter with `n`; ★ = present under `local_repo`).
 
@@ -19,7 +19,7 @@ scripts, or add more — the **roles** stay the same.
 flowchart TB
   subgraph products["Viewers / publishers"]
     WEB["chaos-viewer web<br/>Vite React UI"]
-    CLI["chaos-viewer-cli<br/>binary: chaos"]
+    CLI["Lagoon<br/>binary: lagoon"]
     ALAS_PUB["chaos-db.json + details/*<br/>published on GitHub / CDN"]
   end
 
@@ -57,14 +57,14 @@ flowchart TB
 | **Decomp repo** | Source of truth for C, symbols, verify, ledgers, optional automation |
 | **chaos-db + details** | Published progress atlas (no ROM bytes) |
 | **chaos-viewer (web)** | Browser UI + original prompt shape |
-| **chaos-viewer-cli** | Terminal browse + prompt factory + agent launch |
+| **Lagoon** | Terminal browse + prompt factory + agent launch |
 | **Agents** | Do the matching work in `local_repo` |
 | **Claims API** | Optional multi-person locks |
 | **Ghidra** | Optional decompiler scaffolds (not the matcher) |
 
 ---
 
-## 1. chaos-viewer-cli — C++ translation units
+## 1. Lagoon — C++ translation units
 
 ```mermaid
 flowchart TB
@@ -106,7 +106,7 @@ flowchart TB
   CLAIMS --> HTTP
 ```
 
-### CLI config / state (`~/.config/chaos/` or `$CHAOS_HOME`)
+### CLI config / state (`~/.config/lagoon/` or `$LAGOON_HOME`)
 
 | Path | Written by | Contents |
 |------|------------|----------|
@@ -119,10 +119,10 @@ flowchart TB
 
 | Var | Effect |
 |-----|--------|
-| `CHAOS_HOME` | config root |
-| `CHAOS_PROJECT` | active project id |
-| `CHAOS_CLAIMS_*` | claims session / handle |
-| `CHAOS_GHIDRA_DIR` | force ghidra dump path |
+| `LAGOON_HOME` | config root |
+| `LAGOON_PROJECT` | active project id |
+| `LAGOON_CLAIMS_*` | claims session / handle |
+| `LAGOON_GHIDRA_DIR` | force ghidra dump path |
 | `VISUAL` / `EDITOR` | template edit |
 
 ### TUI control groups
@@ -157,8 +157,8 @@ flowchart LR
   APP --> TREE
 ```
 
-CLI built-in template **`chaos-viewer`** mirrors the web prompt shape. Experimental
-template **`chaos-experimental`** adds MATCH_RESULT / provenance.
+CLI built-in template **`lagoon`** mirrors the web prompt shape. Alias
+**`lagoon-experimental`** is the same body.
 
 ---
 
@@ -376,7 +376,7 @@ flowchart LR
 | Project profile | `source` + optional `local_repo` + `convention` |
 | Prompt verify lines | `project.verifyCommand` / rules in atlas or config |
 | Drafts `d` | detail `draft` or NONMATCHING C surfaced in details |
-| Ghidra `h` | `local_repo/ghidra_out` or `CHAOS_GHIDRA_DIR` |
+| Ghidra `h` | `local_repo/ghidra_out` or `LAGOON_GHIDRA_DIR` |
 | Experimental | agent emits MATCH_RESULT; tools append attempt + bank ledgers |
 | `g` launch | agent cwd = `local_repo` |
 
@@ -387,7 +387,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph def["convention = default"]
-    D1["Browse + chaos-viewer prompt"]
+    D1["Browse + lagoon prompt"]
     D2["author credit"]
     D3["No attempt-tree requirement"]
   end
@@ -516,14 +516,14 @@ Models (`m` picker): fixed slug list in CLI config (not per-game).
 flowchart LR
   API["Claims HTTP API"]
   MD["CLAIMS.md"]
-  CHAOS_C["chaos claims / TUI"]
+  LAGOON_C["chaos claims / TUI"]
   TOOL_C["decomp claims tool"]
   FOOT["prompt lock footer"]
 
-  API --> CHAOS_C
+  API --> LAGOON_C
   API --> TOOL_C
-  MD --> CHAOS_C
-  CHAOS_C --> FOOT
+  MD --> LAGOON_C
+  LAGOON_C --> FOOT
 ```
 
 ---
@@ -533,7 +533,7 @@ flowchart LR
 ### Core (most people)
 
 - [ ] Published `chaos-db.json` (+ details)
-- [ ] `chaos` TUI browse / batch / prompt
+- [ ] `lagoon` TUI browse / batch / prompt
 - [ ] `local_repo` set for agent cwd
 - [ ] Verify tool (`match.py` or equivalent)
 - [ ] Agent (any harness)
@@ -586,7 +586,7 @@ flowchart LR
 | Location | Contents |
 |----------|----------|
 | `chaos-viewer-cli/src/*` | CLI modules (§1) |
-| `~/.config/chaos/` | CLI state |
+| `~/.config/lagoon/` | CLI state |
 | chaos-viewer web tree | UI + optional generate-chaos-db |
 | **`local_repo/`** | Generic decomp: tools, src, config, bins, ledgers |
 | Published atlas URL/path | What chaos loads to browse |

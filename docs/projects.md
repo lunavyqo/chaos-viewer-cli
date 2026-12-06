@@ -1,11 +1,11 @@
 # Saved projects (multi-repo)
 
-`chaos` can remember multiple decomp atlases and switch between them.
+`lagoon` can remember multiple decomp atlases and switch between them.
 
 ## Files
 
 ```text
-~/.config/chaos/            # or $CHAOS_HOME
+~/.config/lagoon/            # or $LAGOON_HOME
   config.toml               # active_project = "sm64ds"
   projects.toml             # profile list
 ```
@@ -29,22 +29,22 @@ to run tools (`bank`, `log_attempt`, edit `src/`). Set it once per profile:
 
 ```bash
 # Path may use ~/
-chaos projects local-repo electroplankton ~/Documents/SGH/electroplankton-decomp
+lagoon projects local-repo electroplankton ~/Documents/SGH/electroplankton-decomp
 
 # Or when adding
-chaos projects add electro \
+lagoon projects add electro \
   --source https://github.com/you/electroplankton-decomp \
   --local-repo ~/Documents/SGH/electroplankton-decomp \
   --convention experimental \
   --use-now
 
 # Clear
-chaos projects local-repo electro -
-chaos projects list   # shows local_repo per profile
+lagoon projects local-repo electro -
+lagoon projects list   # shows local_repo per profile
 ```
 
 Fallback if a profile has no `local_repo`: `grok_default_repo` in
-`~/.config/chaos/config.toml`, then a heuristic from a local atlas path only.
+`~/.config/lagoon/config.toml`, then a heuristic from a local atlas path only.
 
 ### Isolated agent worktrees (parallel mass-batcher)
 
@@ -52,13 +52,13 @@ When you press **`g`** (or launch agents from the mass batcher), chaos does **no
 point every window at `local_repo` itself. By default it runs:
 
 ```text
-git -C <local_repo> worktree add --detach <local_repo>/.chaos-worktrees/chaos-agent-<batch>-<pid>-<ms>
+git -C <local_repo> worktree add --detach <local_repo>/.lagoon-worktrees/lagoon-agent-<batch>-<pid>-<ms>
 ```
 
 and puts that path in the prompt as **LOCAL DECOMP REPOSITORY**. Each agent
 window gets its own directory so concurrent sessions cannot `git checkout`
 each other off a branch. `extracted/` and `build/` are symlinked from the
-primary clone when present. Chaos appends `.chaos-worktrees/` to the
+primary clone when present. Chaos appends `.lagoon-worktrees/` to the
 primary's **`.git/info/exclude`** (local only, not committed) so the folder
 does not junk `git status`.
 
@@ -66,16 +66,16 @@ does not junk `git status`.
 |---|---|
 | `agent_isolate_worktrees = true` in `config.toml` (default) | isolate on |
 | `agent_isolate_worktrees = false` | agents share `local_repo` (old behaviour — not recommended for parallel batches) |
-| env `CHAOS_AGENT_ISOLATE_WORKTREES=0` | disable for this process |
-| env `CHAOS_AGENT_ISOLATE_WORKTREES=1` | force on |
+| env `LAGOON_AGENT_ISOLATE_WORKTREES=0` | disable for this process |
+| env `LAGOON_AGENT_ISOLATE_WORKTREES=1` | force on |
 
 Clean up stale worktrees when finished (optional):
 
 ```bash
 git -C ~/path/to/decomp worktree list
 git -C ~/path/to/decomp worktree prune
-# or: git -C ~/path/to/decomp worktree remove --force .chaos-worktrees/chaos-agent-...
-# or wipe leftovers: rm -rf ~/path/to/decomp/.chaos-worktrees
+# or: git -C ~/path/to/decomp worktree remove --force .lagoon-worktrees/lagoon-agent-...
+# or wipe leftovers: rm -rf ~/path/to/decomp/.lagoon-worktrees
 ```
 
 ### Local config overlays atlas project metadata
@@ -112,7 +112,7 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
    Work should append **every try** (including `no_progress` and non-improving
    near-misses) to the decomp’s attempt log (e.g. `config/match_attempts.jsonl`
    via `tools/log_attempt.py`). Best tip **C** belongs in `nearmiss/db.jsonl`
-   (pass `--src` on near_miss logs). The stock `chaos-viewer` prompt requires a
+   (pass `--src` on near_miss logs). The stock `lagoon` prompt requires a
    **MATCH_RESULT node** per function per try, with **stable ids + tree links**
    so history is not a flat diary:
 
@@ -146,7 +146,7 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
    Full history stays out of `chaos-db.json` (size); the atlas keeps lean credit
    + final how. The jsonl is where the tree lives.
 
-3. **Stock prompt `chaos-viewer`** (and alias `chaos-experimental`)  
+3. **Stock prompt `lagoon`** (and alias `lagoon-experimental`)  
    Emits `MATCH_RESULT` with tree ids, `author` (credit) + `matchProvenance`
    (method) + attempt status/scores. Model / reasoning / harness are chosen once
    in the TUI (`m` model picker · `y` / `w` for reasoning / harness) and
@@ -156,24 +156,24 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
 
 ```bash
 # Add profiles
-chaos projects add sm64ds --source https://github.com/tangosdev/sm64ds-decomp --use-now
-chaos projects add my-exp --source https://github.com/you/my-repo --convention experimental
-chaos projects add electro --source /path/to/electroplankton/chaos-db.json
-chaos projects add ep-url --source https://raw.githubusercontent.com/…/chaos-db.json
+lagoon projects add sm64ds --source https://github.com/tangosdev/sm64ds-decomp --use-now
+lagoon projects add my-exp --source https://github.com/you/my-repo --convention experimental
+lagoon projects add electro --source /path/to/electroplankton/chaos-db.json
+lagoon projects add ep-url --source https://raw.githubusercontent.com/…/chaos-db.json
 
 # List / select / convention / local_repo
-chaos projects list
-chaos projects use electro
-chaos projects convention my-exp experimental
-chaos projects convention sm64ds default
-chaos projects local-repo electro ~/path/to/electroplankton-decomp
-chaos projects remove old-id
-chaos projects dir
+lagoon projects list
+lagoon projects use electro
+lagoon projects convention my-exp experimental
+lagoon projects convention sm64ds default
+lagoon projects local-repo electro ~/path/to/electroplankton-decomp
+lagoon projects remove old-id
+lagoon projects dir
 
 # Use without changing active default
-chaos --project sm64ds
-chaos stats --project electro
-export CHAOS_PROJECT=sm64ds
+lagoon --project sm64ds
+lagoon stats --project electro
+export LAGOON_PROJECT=sm64ds
 ```
 
 ## TUI

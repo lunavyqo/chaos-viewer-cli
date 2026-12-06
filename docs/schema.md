@@ -91,7 +91,7 @@ Per-try history lives in the **decomp project** (e.g.
 should be appended — matched, near-miss, no_progress, compile_error, failed,
 skipped — even when near-miss did not improve. See the experimental project’s
 `tools/log_attempt.py` / `notes/match-attempts.md`. The stock
-`chaos-experimental` prompt requires a MATCH_RESULT block for each try.
+`lagoon` prompt requires a MATCH_RESULT block for each try.
 
 Each attempt also records **context focus**:
 

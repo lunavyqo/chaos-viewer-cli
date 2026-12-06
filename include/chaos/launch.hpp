@@ -49,7 +49,7 @@ struct LaunchReport {
 [[nodiscard]] std::string with_repo_preamble_ex(std::string_view prompt, const std::filesystem::path* repo, const std::filesystem::path* primary);
 [[nodiscard]] bool agent_isolate_worktrees_enabled();
 [[nodiscard]] std::string sanitize_worktree_slug(std::string_view tag);
-inline constexpr const char* agent_worktree_dir = ".chaos-worktrees";
+inline constexpr const char* agent_worktree_dir = ".lagoon-worktrees";
 [[nodiscard]] Result<std::filesystem::path> prepare_agent_worktree(const std::filesystem::path& primary, const std::string* tag);
 [[nodiscard]] std::optional<std::filesystem::path> resolve_repo_cwd(const std::string* profile_local_repo, const std::string* config_default_repo,
                                                                     const std::string* load_input, const std::filesystem::path* source_path);

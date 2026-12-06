@@ -324,8 +324,8 @@ std::string clip(std::string text, int width) {
     return text;
 }
 
-std::optional<std::filesystem::path> existing_dir(const char* env_name, const char* fallback) {
-    if (const auto value = env_var(env_name)) {
+std::optional<std::filesystem::path> existing_dir(const char* env_key, const char* fallback) {
+    if (const auto value = product_env(env_key)) {
         const auto path = path_from_utf8(trim_copy(*value));
         std::error_code error;
         if (std::filesystem::is_directory(path, error)) {
@@ -424,11 +424,11 @@ PromptOptions App::options() const {
     opts.claims_session = session;
     opts.include_near_miss_draft = near_miss;
     opts.include_ghidra_draft = ghidra;
-    opts.ghidra_dir = existing_dir("CHAOS_GHIDRA_DIR", "ghidra_out");
-    opts.hexrays_dir = existing_dir("CHAOS_HEXRAYS_DIR", "hexrays_out");
+    opts.ghidra_dir = existing_dir("GHIDRA_DIR", "ghidra_out");
+    opts.hexrays_dir = existing_dir("HEXRAYS_DIR", "hexrays_out");
     if (local_repo) {
         opts.local_repo = path_from_utf8(*local_repo);
-    } else if (const auto repo = env_var("CHAOS_LOCAL_REPO")) {
+    } else if (const auto repo = product_env("LOCAL_REPO")) {
         const auto path = path_from_utf8(trim_copy(*repo));
         std::error_code error;
         if (std::filesystem::is_directory(path, error)) {
@@ -736,7 +736,7 @@ void App::claim_ids(const std::vector<std::string>& ids) {
         if (function == nullptr) {
             continue;
         }
-        const std::string note = "chaos tui";
+        const std::string note = "lagoon tui";
         auto response = api.try_lock(*session, function->module, function->addr, function->addr + function->size, &note);
         if (response) {
             ++locked_count;
@@ -1315,7 +1315,7 @@ std::string App::frame(int rows, int cols) {
     std::vector<std::string> lines;
     const std::string project = db ? db->project_name() : "no atlas";
     const std::string work_label = work == WorkMode::Match ? "MATCH" : "CPP";
-    lines.push_back(" chaos  " + std::string(screen_name(screen)) + "  " + project + "  " + work_label + "  " + templates.default_id());
+    lines.push_back(" lagoon  " + std::string(screen_name(screen)) + "  " + project + "  " + work_label + "  " + templates.default_id());
     lines.push_back(std::string(static_cast<std::size_t>(std::max(cols, 1)), '-'));
     if (help) {
         lines.emplace_back("? help   q quit   p projects   1 overview  2 priorities  3 prompt  4 claims  5 tools");
@@ -1333,7 +1333,7 @@ std::string App::frame(int rows, int cols) {
         }
     } else if (screen == Screen::Setup) {
         if (projects.projects.empty()) {
-            lines.emplace_back("No saved projects.  chaos projects add <id> --source <path|url>");
+            lines.emplace_back("No saved projects.  lagoon projects add <id> --source <path|url>");
         }
         for (std::size_t index = 0; index < projects.projects.size(); ++index) {
             const auto& profile = projects.projects[index];
@@ -1451,7 +1451,7 @@ int run_tui(const std::string* input, const std::string* repo, const std::string
     }
     Terminal terminal;
     if (!terminal.ok()) {
-        fmt::print(stderr, "chaos tui needs an interactive terminal\n");
+        fmt::print(stderr, "lagoon tui needs an interactive terminal\n");
         return 1;
     }
     App app;

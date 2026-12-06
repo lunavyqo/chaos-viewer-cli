@@ -154,7 +154,7 @@ TEST_CASE("lock ownership and module sort") {
 
 TEST_CASE("templates and tool catalog") {
     TempDir dir;
-    chaos::set_env_var("CHAOS_HOME", chaos::path_to_utf8(dir.path).c_str());
+    chaos::set_env_var("LAGOON_HOME", chaos::path_to_utf8(dir.path).c_str());
     auto store = chaos::TemplateStore::load();
     CHECK(store.get(chaos::builtin_template_id) != nullptr);
     CHECK(store.get(chaos::builtin_experimental_id) != nullptr);
@@ -208,7 +208,7 @@ TEST_CASE("templates and tool catalog") {
     CHECK(saved.provenance_model == "claude-opus-4.8");
     CHECK(saved.provenance_reasoning == "medium");
     CHECK(saved.provenance_harness == "cursor-agent");
-    chaos::unset_env_var("CHAOS_HOME");
+    chaos::unset_env_var("LAGOON_HOME");
 
     CHECK(chaos::tool_cards().size() >= 10);
     std::unordered_set<std::string> names;

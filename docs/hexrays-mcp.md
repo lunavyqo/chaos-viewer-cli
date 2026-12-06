@@ -108,8 +108,8 @@ Same names as Ghidra dumps:
 local_repo/hexrays_out/0x020c4684.c
 ```
 
-Resolution: `$CHAOS_HEXRAYS_DIR` → `local_repo/hexrays_out` → `./hexrays_out`.  
-CLI: `chaos prompt --hexrays-dir PATH`.
+Resolution: `$LAGOON_HEXRAYS_DIR` → `local_repo/hexrays_out` → `./hexrays_out`.  
+CLI: `lagoon prompt --hexrays-dir PATH`.
 
 If both a Hex-Rays dump and a Ghidra dump exist, **Hex-Rays is pasted first**.
 

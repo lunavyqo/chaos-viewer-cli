@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(chaos-viewer-cli VERSION 0.1.0 LANGUAGES CXX)
+project(lagoon VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,7 +98,7 @@ add_library(chaos_core STATIC
     src/modules.cpp
     src/tui.cpp)
 target_include_directories(chaos_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_compile_definitions(chaos_core PUBLIC CHAOS_VERSION="0.1.0")
+target_compile_definitions(chaos_core PUBLIC LAGOON_VERSION="0.1.0")
 target_link_libraries(chaos_core
     PUBLIC fmt::fmt
     PRIVATE nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus chaos_warnings)
@@ -110,10 +110,10 @@ else()
     target_link_libraries(chaos_core PUBLIC CURL::libcurl)
 endif()
 
-add_executable(chaos src/cli/main.cpp)
-target_link_libraries(chaos PRIVATE chaos_core CLI11::CLI11 fmt::fmt chaos_warnings)
+add_executable(lagoon src/cli/main.cpp)
+target_link_libraries(lagoon PRIVATE chaos_core CLI11::CLI11 fmt::fmt chaos_warnings)
 if(WIN32)
-    target_link_options(chaos PRIVATE -static)
+    target_link_options(lagoon PRIVATE -static)
 endif()
 
 if(BUILD_TESTING)

@@ -17,7 +17,7 @@ const std::vector<ToolCard>& catalog() {
         {"chaos_db_ci.py", ToolCategory::Atlas, "CI-safe atlas rebuild from committed data (no ROM).", "Writes chaos-db.json (matched flags, stats, provenance on funcs).", "tools/chaos_db_ci.py", nullptr},
         {"generate_details.py", ToolCategory::Atlas, "Build per-module detail chunks (disasm text ± drafts).", "Writes details/<module>.json for viewer lazy load.", "tools/generate_details.py", nullptr},
         {"generate-chaos-db.py", ToolCategory::Atlas, "Full atlas generator (often in web tree or decomp scripts).", "chaos-db.json + details — may use bins and local tools.", "scripts/generate-chaos-db.py", "tools/generate-chaos-db.py"},
-        {"chaosviewer.config.json", ToolCategory::Atlas, "Project blurb for prompts (github, rules, verify_command).", "Feeds atlas project block / chaos prompt project text.", "tools/chaosviewer.config.json", "chaosviewer.config.json"},
+        {"chaosviewer.config.json", ToolCategory::Atlas, "Project blurb for prompts (github, rules, verify_command).", "Feeds atlas project block / Lagoon prompt project text.", "tools/chaosviewer.config.json", "chaosviewer.config.json"},
         {"pr_validate.py", ToolCategory::Optional, "PR / CI hygiene checks for the decomp.", "Exit status only — no progress ledgers.", "tools/pr_validate.py", nullptr},
         {"claims.py", ToolCategory::Coordination, "Lock coordination client for multi-person matching.", "Remote claims API (+ optional CLAIMS.md); not match status.", "tools/claims.py", nullptr},
         {"langmode_audit.py", ToolCategory::Core, "C/C++ language-mode gap audit (Phase 1 layout-free list).", "Reports only — --list layout-free / --check ratchet; no src rewrite.", "tools/langmode_audit.py", nullptr},

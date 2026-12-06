@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 env:
-  BIN_NAME: chaos
+  BIN_NAME: lagoon
 
 jobs:
   build:
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          STAGE="chaos-viewer-cli-${VERSION}-${{ matrix.asset }}"
+          STAGE="lagoon-${VERSION}-${{ matrix.asset }}"
           mkdir -p "$STAGE"
           cp "${{ matrix.build_dir }}/${BIN_NAME}" "$STAGE/"
           cp README.md LICENSE CHANGELOG.md "$STAGE/"
@@ -96,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          $stage = "chaos-viewer-cli-$version-${{ matrix.asset }}"
+          $stage = "lagoon-$version-${{ matrix.asset }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "${{ matrix.build_dir }}/${env:BIN_NAME}.exe" $stage
           Copy-Item README.md, LICENSE, CHANGELOG.md $stage

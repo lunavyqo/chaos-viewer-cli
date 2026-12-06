@@ -59,8 +59,8 @@ std::vector<std::string> utf8_command_line() {
 
 const std::string* ptr_if(const std::string& text) { return text.empty() ? nullptr : &text; }
 
-std::optional<std::filesystem::path> existing_dir(const char* env_name, const char* fallback) {
-    if (const auto value = chaos::env_var(env_name)) {
+std::optional<std::filesystem::path> existing_dir(const char* env_key, const char* fallback) {
+    if (const auto value = chaos::product_env(env_key)) {
         const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
         std::error_code error;
         if (std::filesystem::is_directory(path, error)) {
@@ -76,7 +76,7 @@ std::optional<std::filesystem::path> existing_dir(const char* env_name, const ch
 }
 
 std::optional<std::filesystem::path> default_local_repo() {
-    if (const auto value = chaos::env_var("CHAOS_LOCAL_REPO")) {
+    if (const auto value = chaos::product_env("LOCAL_REPO")) {
         const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
         std::error_code error;
         if (std::filesystem::is_directory(path, error)) {
@@ -114,7 +114,7 @@ chaos::Result<AtlasArgs> resolve_atlas(const std::string& project, const std::st
         const auto store = chaos::ProjectStore::load();
         const auto* profile = store.get(project);
         if (profile == nullptr) {
-            return chaos::Result<AtlasArgs>::failure("unknown project '" + project + "' (chaos projects list)");
+            return chaos::Result<AtlasArgs>::failure("unknown project '" + project + "' (lagoon projects list)");
         }
         AtlasArgs args;
         const bool github = profile->source.find("github.com/") != std::string::npos && profile->source.find("raw.githubusercontent.com") == std::string::npos &&
@@ -157,7 +157,7 @@ chaos::Result<chaos::ClaimsSession> require_session() {
         return *session;
     }
     return chaos::Result<chaos::ClaimsSession>::failure(
-        "set CHAOS_CLAIMS_API_KEY (or CHAOS_CLAIMS_SESSION / CHAOS_CLAIMS_KEY) and optionally CHAOS_CLAIMS_HANDLE");
+        "set LAGOON_CLAIMS_API_KEY (or LAGOON_CLAIMS_SESSION / LAGOON_CLAIMS_KEY) and optionally LAGOON_CLAIMS_HANDLE");
 }
 
 int fail(const std::string& message) {
@@ -168,19 +168,19 @@ int fail(const std::string& message) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    CLI::App app{"Chaos Viewer CLI — decomp progress atlas in the terminal"};
-    app.set_version_flag("--version", std::string(CHAOS_VERSION));
+    CLI::App app{"Lagoon — decomp progress atlas in the terminal"};
+    app.set_version_flag("--version", std::string(LAGOON_VERSION));
     std::string input;
     std::string repo;
     std::string branch;
     std::string project;
-    if (const auto env = chaos::env_var("CHAOS_PROJECT")) {
+    if (const auto env = chaos::product_env("PROJECT")) {
         project = *env;
     }
     app.add_option("-i,--input", input, "Local path or raw URL to chaos-db.json");
     app.add_option("--repo", repo, "GitHub repo URL to discover chaos-db.json");
     app.add_option("--branch", branch, "Branch override for --repo discovery");
-    app.add_option("--project", project, "Saved project profile id")->envname("CHAOS_PROJECT");
+    app.add_option("--project", project, "Saved project profile id")->envname("LAGOON_PROJECT");
 
     auto* tui = app.add_subcommand("tui", "Open the interactive TUI (default)");
     auto* stats = app.add_subcommand("stats", "Print match stats");
@@ -218,7 +218,7 @@ int main(int argc, char** argv) {
     auto* templates_default = templates->add_subcommand("default", "Show or set the default template");
     std::string default_template;
     templates_default->add_option("id", default_template, "Template id");
-    auto* templates_new = templates->add_subcommand("new", "Create a template from chaos-viewer");
+    auto* templates_new = templates->add_subcommand("new", "Create a template from the Lagoon stock prompt");
     std::string new_id;
     std::string new_name;
     bool no_edit = false;
@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
             if (mode == "cpp-phase1" || mode == "phase1" || mode == "layout-free" || mode == "cpp1" || mode == "sdk" || mode == "cpp-migrate") {
                 auto repo_path = default_local_repo();
                 if (!repo_path) {
-                    return fail("cpp-phase1 / layout-free needs a local decomp (CHAOS_LOCAL_REPO or cwd with tools/langmode_audit.py)");
+                    return fail("cpp-phase1 / layout-free needs a local decomp (LAGOON_LOCAL_REPO or cwd with tools/langmode_audit.py)");
                 }
                 auto symbols = chaos::phase1_symbol_set(*repo_path);
                 if (!symbols) {
@@ -426,7 +426,8 @@ int main(int argc, char** argv) {
                 item.detail = std::move(*detail.value());
             }
             auto store = chaos::TemplateStore::load();
-            const std::string id = template_id.empty() ? store.default_id() : template_id;
+            const std::string raw_id = template_id.empty() ? store.default_id() : template_id;
+            const std::string id(chaos::canonical_template_id(raw_id));
             chaos::PromptOptions opts;
             opts.claims_session = chaos::ClaimsSession::from_env();
             opts.include_near_miss_draft = !no_drafts;
@@ -434,12 +435,12 @@ int main(int argc, char** argv) {
             if (!ghidra_dir.empty()) {
                 opts.ghidra_dir = chaos::path_from_utf8(ghidra_dir);
             } else {
-                opts.ghidra_dir = existing_dir("CHAOS_GHIDRA_DIR", "ghidra_out");
+                opts.ghidra_dir = existing_dir("GHIDRA_DIR", "ghidra_out");
             }
             if (!hexrays_dir.empty()) {
                 opts.hexrays_dir = chaos::path_from_utf8(hexrays_dir);
             } else {
-                opts.hexrays_dir = existing_dir("CHAOS_HEXRAYS_DIR", "hexrays_out");
+                opts.hexrays_dir = existing_dir("HEXRAYS_DIR", "hexrays_out");
             }
             opts.local_repo = default_local_repo();
             opts.provenance_model = store.provenance_model();
@@ -521,7 +522,7 @@ int main(int argc, char** argv) {
                     if (!opened) {
                         return fail(opened.message());
                     }
-                    fmt::print("saved — run `chaos templates list` to see it\n");
+                    fmt::print("saved — run `lagoon templates list` to see it\n");
                 } else {
                     fmt::print("skipped editor (--no-edit); open the file yourself when ready\n");
                 }
@@ -754,8 +755,8 @@ int main(int argc, char** argv) {
                 if (!session) {
                     return fail(session.message());
                 }
-                fmt::print("export CHAOS_CLAIMS_SESSION='{}'\n", session.value().token);
-                fmt::print("export CHAOS_CLAIMS_HANDLE='{}'\n", session.value().handle);
+                fmt::print("export LAGOON_CLAIMS_SESSION='{}'\n", session.value().token);
+                fmt::print("export LAGOON_CLAIMS_HANDLE='{}'\n", session.value().handle);
                 fmt::print(stderr, "session ready for handle={} (paste exports into your shell)\n", session.value().handle);
                 return 0;
             }

@@ -263,7 +263,7 @@ void seed_example_template(const std::filesystem::path& dir) {
     if (has_toml || error) {
         return;
     }
-    const char* example = R"TOML(# Example user prompt template for chaos-viewer-cli.
+    const char* example = R"TOML(# Example user prompt template for Lagoon.
 # Copy and edit; filename stem = template id (here: "short").
 # Placeholders: see docs/prompt-templates.md
 
@@ -338,8 +338,22 @@ void write_optional(std::ostringstream& out, const char* key, const std::optiona
 
 }  // namespace
 
+std::string_view canonical_template_id(std::string_view id) {
+    if (id == "chaos-viewer") {
+        return builtin_template_id;
+    }
+    if (id == "chaos-experimental") {
+        return builtin_experimental_id;
+    }
+    if (id == "chaos-cpp-migrate") {
+        return cpp_migrate_id;
+    }
+    return id;
+}
+
 bool is_builtin_template_id(std::string_view id) {
-    return id == builtin_template_id || id == builtin_experimental_id || id == cpp_migrate_id;
+    const auto key = canonical_template_id(id);
+    return key == builtin_template_id || key == builtin_experimental_id || key == cpp_migrate_id;
 }
 
 std::optional<std::size_t> provenance_model_index(std::string_view slug) {
@@ -493,15 +507,15 @@ std::string chaos_viewer_scaffold_toml(std::string_view display_name) {
             ch = '\'';
         }
     }
-    return "# Prompt template for chaos-viewer-cli\n"
-           "# File stem = template id. Edit, save, quit the editor — chaos reloads the list.\n"
+    return "# Prompt template for Lagoon\n"
+           "# File stem = template id. Edit, save, quit the editor — lagoon reloads the list.\n"
            "# Placeholders: docs/prompt-templates.md\n"
-           "# This file starts as an editable copy of the built-in chaos-viewer layout.\n"
+           "# This file starts as an editable copy of the built-in Lagoon layout.\n"
            "\n"
            "name = \"" +
            name +
            "\"\n"
-           "description = \"Editable copy of the chaos-viewer prompt\"\n"
+           "description = \"Editable copy of the Lagoon prompt\"\n"
            "\n"
            "header = \"\"\"\n"
            "Match {n} {project_name} function(s) to the retail binary, byte-for-byte.\n"
@@ -569,7 +583,7 @@ TemplateStore TemplateStore::load() {
                                           "Stock: match task + MATCH_RESULT attempt tree + matchProvenance (default)", true, std::nullopt,
                                           std::nullopt});
     store.entries.push_back(TemplateEntry{builtin_experimental_id, builtin_experimental_name,
-                                          "Same body as chaos-viewer (kept for older default_template ids)", true, std::nullopt, std::nullopt});
+                                          "Same body as lagoon (kept for older default_template ids)", true, std::nullopt, std::nullopt});
     store.entries.push_back(TemplateEntry{cpp_migrate_id, cpp_migrate_name,
                                           "C++ remake: review runbook, idiomatic readable C++, byte-match (Phase 1 layout-free by default)", true,
                                           std::nullopt, std::nullopt});
@@ -587,7 +601,7 @@ TemplateStore TemplateStore::load() {
         if (loaded) {
             store.entries.push_back(std::move(loaded.value()));
         } else {
-            fmt::print(stderr, "chaos: skip template {}: {}\n", path_to_utf8(path), loaded.message());
+            fmt::print(stderr, "lagoon: skip template {}: {}\n", path_to_utf8(path), loaded.message());
         }
     }
     return store;
@@ -595,14 +609,15 @@ TemplateStore TemplateStore::load() {
 
 std::string TemplateStore::default_id() const {
     if (get(config.default_template) != nullptr) {
-        return config.default_template;
+        return std::string(canonical_template_id(config.default_template));
     }
     return builtin_template_id;
 }
 
 const TemplateEntry* TemplateStore::get(std::string_view id) const {
+    const auto key = canonical_template_id(id);
     for (const auto& entry : entries) {
-        if (entry.id == id) {
+        if (entry.id == key) {
             return &entry;
         }
     }
@@ -631,7 +646,7 @@ Result<void> TemplateStore::set_default(std::string_view id) {
     if (get(id) == nullptr) {
         return Result<void>::failure("unknown template id '" + std::string(id) + "'");
     }
-    config.default_template = std::string(id);
+    config.default_template = std::string(canonical_template_id(id));
     return save_user_config(config_path, config);
 }
 
@@ -726,7 +741,7 @@ const std::filesystem::path* TemplateStore::path_for(std::string_view id) const 
 Result<std::filesystem::path> TemplateStore::editable_path(std::string_view id) const {
     if (is_builtin_template_id(id)) {
         return Result<std::filesystem::path>::failure("'" + std::string(id) +
-                                                      "' is built-in and has no file; press n (or `chaos templates new`) to make an editable copy");
+                                                      "' is built-in and has no file; press n (or `lagoon templates new`) to make an editable copy");
     }
     const auto* path = path_for(id);
     if (path == nullptr) {
