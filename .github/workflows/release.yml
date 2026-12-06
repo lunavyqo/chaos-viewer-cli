@@ -1,12 +1,6 @@
 # Build multi-platform binaries and attach them to a GitHub Release.
 #
 # Trigger: push a version tag, e.g. `git tag v0.1.0 && git push origin v0.1.0`
-#
-# Targets:
-#   - x86_64-unknown-linux-gnu   (Linux x86_64)
-#   - x86_64-pc-windows-msvc     (Windows x86_64)
-#   - x86_64-apple-darwin        (macOS Intel)
-#   - aarch64-apple-darwin       (Apple Silicon)
 
 name: Release
 
@@ -19,48 +13,70 @@ permissions:
   contents: write
 
 env:
-  CARGO_TERM_COLOR: always
   BIN_NAME: chaos
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-22.04
-            archive: tar.gz
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
+          - os: windows-latest
+            asset: windows-x64
             archive: zip
-          # Both Apple targets on arm64 macOS (cross-compile Intel; macos-13
-          # runners are scarce / often stuck queued).
-          - target: x86_64-apple-darwin
-            os: macos-14
+            configure: cmake --preset release
+            build_dir: build/release
+          - os: ubuntu-latest
+            asset: linux-x64
             archive: tar.gz
-          - target: aarch64-apple-darwin
-            os: macos-14
+            configure: cmake --preset release
+            build_dir: build/release
+          - os: macos-latest
+            asset: macos-arm64
             archive: tar.gz
+            configure: cmake --preset release
+            build_dir: build/release
+          - os: macos-latest
+            asset: macos-x64
+            archive: tar.gz
+            configure: cmake -S . -B build/release-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_OSX_ARCHITECTURES=x86_64
+            build_dir: build/release-x64
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      - name: Install LLVM-MinGW
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "llvm-mingw"
+          $zip = Join-Path $env:RUNNER_TEMP "llvm-mingw.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/20260616/llvm-mingw-20260616-ucrt-x86_64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $root
+          $bin = Join-Path (Get-ChildItem $root -Directory | Select-Object -First 1).FullName "bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+          $ninjaZip = Join-Path $env:RUNNER_TEMP "ninja.zip"
+          $ninja = Join-Path $env:RUNNER_TEMP "ninja"
+          Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile $ninjaZip
+          Expand-Archive $ninjaZip -DestinationPath $ninja
+          Add-Content -Path $env:GITHUB_PATH -Value $ninja
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: release-${{ matrix.target }}
+      - name: Install Linux toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang libcurl4-openssl-dev
 
-      - name: Build release
-        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          ${{ matrix.configure }}
+          cmake --build ${{ matrix.build_dir }}
 
       - name: Package (Unix)
         if: matrix.archive == 'tar.gz'
@@ -68,9 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          STAGE="chaos-viewer-cli-${VERSION}-${{ matrix.target }}"
+          STAGE="chaos-viewer-cli-${VERSION}-${{ matrix.asset }}"
           mkdir -p "$STAGE"
-          cp "target/${{ matrix.target }}/release/${BIN_NAME}" "$STAGE/"
+          cp "${{ matrix.build_dir }}/${BIN_NAME}" "$STAGE/"
           cp README.md LICENSE CHANGELOG.md "$STAGE/"
           tar -czf "${STAGE}.tar.gz" "$STAGE"
           echo "ASSET=${STAGE}.tar.gz" >> "$GITHUB_ENV"
@@ -80,9 +96,9 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          $stage = "chaos-viewer-cli-$version-${{ matrix.target }}"
+          $stage = "chaos-viewer-cli-$version-${{ matrix.asset }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/${env:BIN_NAME}.exe" $stage
+          Copy-Item "${{ matrix.build_dir }}/${env:BIN_NAME}.exe" $stage
           Copy-Item README.md, LICENSE, CHANGELOG.md $stage
           Compress-Archive -Path $stage -DestinationPath "$stage.zip" -Force
           "ASSET=$stage.zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -90,7 +106,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.asset }}
           path: ${{ env.ASSET }}
           if-no-files-found: error
 

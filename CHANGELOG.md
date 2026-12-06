@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **C++20 rewrite** — `chaos` is built with CMake, Ninja, and Clang. CLI, TUI,
+  prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
+  WinHTTP; other platforms use libcurl.
+
 ### Fixed
 
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so

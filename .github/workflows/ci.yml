@@ -6,23 +6,44 @@ on:
   pull_request:
     branches: [main]
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --check
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-      - name: Test
-        run: cargo test
-      - name: Build release
-        run: cargo build --release
+
+      - name: Install LLVM-MinGW
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "llvm-mingw"
+          $zip = Join-Path $env:RUNNER_TEMP "llvm-mingw.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/20260616/llvm-mingw-20260616-ucrt-x86_64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $root
+          $bin = Join-Path (Get-ChildItem $root -Directory | Select-Object -First 1).FullName "bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+          $ninjaZip = Join-Path $env:RUNNER_TEMP "ninja.zip"
+          $ninja = Join-Path $env:RUNNER_TEMP "ninja"
+          Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile $ninjaZip
+          Expand-Archive $ninjaZip -DestinationPath $ninja
+          Add-Content -Path $env:GITHUB_PATH -Value $ninja
+
+      - name: Install Linux toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang libcurl4-openssl-dev
+
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure, build, and test
+        shell: bash
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug
+          ctest --preset debug --output-on-failure
