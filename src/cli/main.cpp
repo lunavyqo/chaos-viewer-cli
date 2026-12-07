@@ -365,6 +365,9 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (list->parsed()) {
+            if (limit < 0) {
+                return fail("--limit must be zero or positive");
+            }
             auto loaded = load_db(client, atlas.value());
             if (!loaded) {
                 return fail(loaded.message());
