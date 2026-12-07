@@ -128,11 +128,12 @@ void Terminal::open() {
 #ifdef _WIN32
     input_ = GetStdHandle(STD_INPUT_HANDLE);
     output_ = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (input_ == nullptr || output_ == nullptr) {
+    if (input_ == nullptr || input_ == INVALID_HANDLE_VALUE || output_ == nullptr || output_ == INVALID_HANDLE_VALUE) {
         return;
     }
-    GetConsoleMode(input_, &input_mode_);
-    GetConsoleMode(output_, &output_mode_);
+    if (GetConsoleMode(input_, &input_mode_) == FALSE || GetConsoleMode(output_, &output_mode_) == FALSE) {
+        return;
+    }
     SetConsoleMode(output_, output_mode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
     SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT);
     DWORD written = 0;
@@ -1332,7 +1333,9 @@ std::string App::frame(int rows, int cols) {
             lines.push_back((index == model_sel ? "> " : "  ") + std::string(provenance_models[index].label) + "  " + provenance_models[index].slug);
         }
     } else if (screen == Screen::Setup) {
-        if (projects.projects.empty()) {
+        if (!projects.load_error.empty()) {
+            lines.push_back(projects.load_error);
+        } else if (projects.projects.empty()) {
             lines.emplace_back("No saved projects.  lagoon projects add <id> --source <path|url>");
         }
         for (std::size_t index = 0; index < projects.projects.size(); ++index) {

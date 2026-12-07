@@ -88,13 +88,17 @@ std::optional<std::string> raw_repo_name(std::string_view source) {
     return name;
 }
 
-std::vector<ProjectProfile> load_projects_file(const std::filesystem::path& path) {
-    std::vector<ProjectProfile> projects;
+Result<std::vector<ProjectProfile>> load_projects_file(const std::filesystem::path& path) {
     auto text = read_text_file(path);
     if (!text) {
-        return projects;
+        std::error_code error;
+        if (!std::filesystem::exists(path, error)) {
+            return std::vector<ProjectProfile>{};
+        }
+        return Result<std::vector<ProjectProfile>>::failure(text.message());
     }
     try {
+        std::vector<ProjectProfile> projects;
         const auto table = toml::parse(text.value());
         const auto* array = table["projects"].as_array();
         if (array == nullptr) {
@@ -125,10 +129,10 @@ std::vector<ProjectProfile> load_projects_file(const std::filesystem::path& path
                 projects.push_back(std::move(profile));
             }
         }
-    } catch (const std::exception&) {
-        return {};
+        return projects;
+    } catch (const std::exception& error) {
+        return Result<std::vector<ProjectProfile>>::failure("parse " + path_to_utf8(path) + ": " + error.what());
     }
-    return projects;
 }
 
 std::string projects_toml(const std::vector<ProjectProfile>& projects) {
@@ -181,7 +185,12 @@ ProjectStore ProjectStore::load_from_home(const std::filesystem::path& home) {
     ProjectStore store;
     store.path = home / "projects.toml";
     store.config_path = home / "config.toml";
-    store.projects = load_projects_file(store.path);
+    auto loaded = load_projects_file(store.path);
+    if (!loaded) {
+        store.load_error = loaded.message();
+    } else {
+        store.projects = std::move(loaded.value());
+    }
     const auto config = load_user_config(store.config_path);
     if (config.active_project) {
         for (const auto& project : store.projects) {
@@ -215,10 +224,16 @@ std::optional<std::size_t> ProjectStore::index_of(std::string_view id) const {
 }
 
 Result<void> ProjectStore::save() const {
+    if (!load_error.empty()) {
+        return Result<void>::failure(load_error);
+    }
     return write_text_file(path, projects_toml(projects));
 }
 
 Result<void> ProjectStore::set_active(const std::string* id) {
+    if (!load_error.empty()) {
+        return Result<void>::failure(load_error);
+    }
     if (id != nullptr && get(*id) == nullptr) {
         return Result<void>::failure("unknown project id '" + *id + "'");
     }
@@ -229,6 +244,9 @@ Result<void> ProjectStore::set_active(const std::string* id) {
 }
 
 Result<void> ProjectStore::upsert(ProjectProfile profile) {
+    if (!load_error.empty()) {
+        return Result<void>::failure(load_error);
+    }
     auto clean = sanitize_project_id(profile.id);
     if (!clean) {
         return Result<void>::failure(clean.message());
@@ -250,6 +268,9 @@ Result<void> ProjectStore::upsert(ProjectProfile profile) {
 }
 
 Result<bool> ProjectStore::remove(std::string_view id) {
+    if (!load_error.empty()) {
+        return Result<bool>::failure(load_error);
+    }
     const auto before = projects.size();
     projects.erase(std::remove_if(projects.begin(), projects.end(), [&](const ProjectProfile& project) { return project.id == id; }), projects.end());
     if (projects.size() == before) {

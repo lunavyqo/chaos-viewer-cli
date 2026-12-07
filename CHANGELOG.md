@@ -14,13 +14,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Local prompt config is `tools/lagoon.config.json`.
 
 - **Atlas name** — discovery, errors, and docs use `lagoon-db.json`. Published
-  `lagoon-db.json` atlases, including sm64ds, are no longer probed.
+  `chaos-db.json` atlases, including sm64ds, are no longer probed.
 
 - **C++20 rewrite** — `lagoon` is built with CMake, Ninja, and Clang. CLI, TUI,
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
   WinHTTP; other platforms use libcurl.
 
 ### Fixed
+
+- **TUI on Windows refuses a non-console.** Piping `lagoon` or starting it
+  with redirected stdin no longer spins. It exits with the same message as
+  on Linux: the TUI needs an interactive terminal.
+
+- **Empty project list names `lagoon`.** The hint no longer tells you to run
+  `chaos projects add`.
+
+- **Nested commands accept the atlas flags.** `lagoon claims list -i …` and
+  `lagoon claims list --repo …` parse, matching the docs.
+
+- **HTTP errors name the method.** A failed POST is reported as POST, not GET.
+
+- **`list --limit` rejects a negative count.** `--limit -1` no longer prints an empty list and exits 0.
+
+- **Unknown `--cpp-phase` is an error.** A typo no longer silently builds the phase1 prompt. Omitting the flag still means phase1.
+
+- **A local atlas keeps the parser detail.** A broken `lagoon-db.json` reports the line and column instead of only `parse lagoon-db.json`.
+
+- **`matched: 1` and `matched: 0` count as booleans.** A numeric 1 is no longer treated as unmatched.
+
+- **Stock prompts say Lagoon writes the overlay ELF.** The Hex-Rays note uses the same wording.
+
+- **A broken `projects.toml` is an error.** Listing it no longer looks like an empty project list, and the next save does not replace the file.
+
+- **Windows `templates edit` can start a `.cmd` editor.** The editor and the file are separate arguments, and a failure includes the editor's own message.
 
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced

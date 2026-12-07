@@ -69,8 +69,18 @@ Result<HttpResponse> winhttp_request(std::string_view method, std::string_view u
     parts.dwUrlPathLength = static_cast<DWORD>(path.size());
     parts.lpszExtraInfo = extra.data();
     parts.dwExtraInfoLength = static_cast<DWORD>(extra.size());
+    const auto fail = [&](std::string detail) {
+        std::string message(method);
+        message.push_back(' ');
+        message.append(url);
+        if (!detail.empty()) {
+            message.append(": ");
+            message.append(detail);
+        }
+        return Result<HttpResponse>::failure(std::move(message));
+    };
     if (WinHttpCrackUrl(wide_url.c_str(), 0, 0, &parts) == FALSE) {
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": bad url");
+        return fail("bad url");
     }
     host.resize(parts.dwHostNameLength);
     path.resize(parts.dwUrlPathLength);
@@ -80,19 +90,19 @@ Result<HttpResponse> winhttp_request(std::string_view method, std::string_view u
     WinHttpHandle session(WinHttpOpen(L"lagoon/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                                       WINHTTP_NO_PROXY_BYPASS, 0));
     if (session.value == nullptr) {
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": timeout opening session");
+        return fail("timeout opening session");
     }
     WinHttpSetTimeouts(session.value, 10000, 10000, 60000, 60000);
     WinHttpHandle connection(WinHttpConnect(session.value, host.c_str(), parts.nPort, 0));
     if (connection.value == nullptr) {
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": timeout connecting");
+        return fail("timeout connecting");
     }
     const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
     const std::wstring wide_method = utf8_to_wide(method);
     WinHttpHandle request(WinHttpOpenRequest(connection.value, wide_method.c_str(), target.c_str(), nullptr, WINHTTP_NO_REFERER,
                                              WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
     if (request.value == nullptr) {
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url));
+        return fail("");
     }
     DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
     WinHttpSetOption(request.value, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
@@ -109,12 +119,12 @@ Result<HttpResponse> winhttp_request(std::string_view method, std::string_view u
     if (sent == FALSE) {
         const DWORD code = GetLastError();
         const char* hint = code == ERROR_WINHTTP_TIMEOUT ? "timed out" : "error sending request";
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": " + hint);
+        return fail(hint);
     }
     if (WinHttpReceiveResponse(request.value, nullptr) == FALSE) {
         const DWORD code = GetLastError();
         const char* hint = code == ERROR_WINHTTP_TIMEOUT ? "timed out" : "error sending request";
-        return Result<HttpResponse>::failure(std::string("GET ") + std::string(url) + ": " + hint);
+        return fail(hint);
     }
     DWORD status = 0;
     DWORD status_size = sizeof(status);
@@ -182,7 +192,7 @@ Result<HttpResponse> curl_request(std::string_view method, std::string_view url,
         curl_slist_free_all(header_list);
         curl_easy_cleanup(curl);
         const bool timeout = code == CURLE_OPERATION_TIMEDOUT || code == CURLE_COULDNT_CONNECT;
-        return Result<HttpResponse>::failure(std::string("GET ") + url_string + ": " +
+        return Result<HttpResponse>::failure(method_string + " " + url_string + ": " +
                                              (timeout ? "timed out " : "error sending request ") + message);
     }
     long status = 0;

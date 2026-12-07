@@ -37,6 +37,21 @@ TEST_CASE("details base keeps a trailing separator") {
     CHECK(chaos::details_base_from_source(url) == "https://raw.githubusercontent.com/o/r/lagoon-data/details/");
 }
 
+TEST_CASE("numeric matched flags") {
+    const char* text = R"({
+      "stats": {"totalFunctions": 2, "matchedFunctions": 1, "totalBytes": 2, "matchedBytes": 1, "moduleCount": 1},
+      "functions": [
+        {"id": "a", "module": "arm9", "name": "one", "addr": 1, "size": 1, "matched": 1},
+        {"id": "b", "module": "arm9", "name": "zero", "addr": 2, "size": 1, "matched": 0}
+      ]
+    })";
+    auto parsed = chaos::parse_lagoon_db_json(text);
+    REQUIRE(parsed.ok());
+    REQUIRE(parsed.value().functions.size() == 2);
+    CHECK(parsed.value().functions[0].matched);
+    CHECK_FALSE(parsed.value().functions[1].matched);
+}
+
 TEST_CASE("provenance json roundtrip") {
     chaos::MatchProvenance ai;
     ai.kind = chaos::ProvenanceKind::Ai;
@@ -86,6 +101,56 @@ TEST_CASE("project profiles roundtrip") {
     CHECK(chaos::ProjectStore::suggest_id("https://raw.githubusercontent.com/you/electroplankton-decomp/lagoon-data/lagoon-db.json") == "electroplankton-decomp");
     CHECK_FALSE(chaos::sanitize_project_id("bad id").ok());
 }
+
+TEST_CASE("corrupt projects file is kept") {
+    TempDir dir;
+    const auto path = dir.path / "projects.toml";
+    const std::string original = "this is not toml [[[";
+    REQUIRE(chaos::write_text_file(path, original).ok());
+    auto store = chaos::ProjectStore::load_from_home(dir.path);
+    CHECK_FALSE(store.load_error.empty());
+    chaos::ProjectProfile profile;
+    profile.id = "intruder";
+    profile.name = "Intruder";
+    profile.source = "https://github.com/you/intruder";
+    CHECK_FALSE(store.upsert(profile).ok());
+    auto body = chaos::read_text_file(path);
+    REQUIRE(body.ok());
+    CHECK(body.value() == original);
+}
+
+#ifdef _WIN32
+TEST_CASE("windows cmd editor is launched") {
+    TempDir dir;
+    const auto script = dir.path / "editor.cmd";
+    const auto marker = dir.path / "ran.txt";
+    const auto target = dir.path / "note.toml";
+    REQUIRE(chaos::write_text_file(target, "x\n").ok());
+    REQUIRE(chaos::write_text_file(script, "@echo off\r\necho ok> \"%~dp0ran.txt\"\r\nexit /b 0\r\n").ok());
+    const auto old_path = chaos::env_var("PATH");
+    const auto old_editor = chaos::env_var("EDITOR");
+    const auto old_visual = chaos::env_var("VISUAL");
+    chaos::set_env_var("PATH", "C:\\Windows\\System32");
+    chaos::set_env_var("VISUAL", chaos::path_to_utf8(script).c_str());
+    chaos::unset_env_var("EDITOR");
+    const auto opened = chaos::open_in_editor(target);
+    if (old_path) {
+        chaos::set_env_var("PATH", old_path->c_str());
+    }
+    if (old_editor) {
+        chaos::set_env_var("EDITOR", old_editor->c_str());
+    } else {
+        chaos::unset_env_var("EDITOR");
+    }
+    if (old_visual) {
+        chaos::set_env_var("VISUAL", old_visual->c_str());
+    } else {
+        chaos::unset_env_var("VISUAL");
+    }
+    REQUIRE_MESSAGE(opened.ok(), opened.message());
+    CHECK(chaos::read_text_file(marker).ok());
+}
+#endif
 
 TEST_CASE("claims markdown and locks") {
     const char* sm64 = R"(

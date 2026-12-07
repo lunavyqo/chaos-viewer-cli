@@ -87,7 +87,7 @@ not a reason to skip.
    `preferred_session_id` = atlas module name (`arm9`, `ov001`, …).
    `idb_open` **cannot** set processor or image base.
    - arm9 → `extracted/arm9_dec.bin` (base **`0x02004000`**)  
-   - overlay → **`extracted/ida/ovNNN.elf`** (Chaos writes this ARM ELF at the
+   - overlay → **`extracted/ida/ovNNN.elf`** (Lagoon writes this ARM ELF at the
      ROM load address from `overlays.yaml`). **Do not** open a raw overlay
      `.bin` — IDA loads it at `0x0` as the wrong ISA; `define_code` /
      `decompile` fail. Delete any sibling `*.bin.i64` from a raw open

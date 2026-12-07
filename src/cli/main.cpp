@@ -59,6 +59,13 @@ std::vector<std::string> utf8_command_line() {
 
 const std::string* ptr_if(const std::string& text) { return text.empty() ? nullptr : &text; }
 
+void enable_parent_options(CLI::App* command) {
+    for (auto* sub : command->get_subcommands({})) {
+        sub->fallthrough();
+        enable_parent_options(sub);
+    }
+}
+
 std::optional<std::filesystem::path> existing_dir(const char* env_key, const char* fallback) {
     if (const auto value = chaos::product_env(env_key)) {
         const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
@@ -301,9 +308,7 @@ int main(int argc, char** argv) {
     claims_exchange->add_option("--api", exchange_api, "claimsApi base URL")->required();
     claims->require_subcommand(1);
 
-    for (auto* sub : app.get_subcommands({})) {
-        sub->fallthrough();
-    }
+    enable_parent_options(&app);
 
     try {
 #ifdef _WIN32
@@ -360,6 +365,9 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (list->parsed()) {
+            if (limit < 0) {
+                return fail("--limit must be zero or positive");
+            }
             auto loaded = load_db(client, atlas.value());
             if (!loaded) {
                 return fail(loaded.message());
@@ -450,7 +458,13 @@ int main(int argc, char** argv) {
                 opts.quick_addition = chaos::trim_copy(append);
             }
             if (id == chaos::cpp_migrate_id) {
-                opts.cpp_migrate_phase = chaos::parse_cpp_migrate_phase(cpp_phase).value_or(chaos::CppMigratePhase::Phase1SdkNamespaces);
+                if (cpp_phase.empty()) {
+                    opts.cpp_migrate_phase = chaos::CppMigratePhase::Phase1SdkNamespaces;
+                } else if (const auto phase = chaos::parse_cpp_migrate_phase(cpp_phase)) {
+                    opts.cpp_migrate_phase = *phase;
+                } else {
+                    return fail("unknown cpp phase '" + cpp_phase + "' (phase1 | general)");
+                }
             }
             auto text = store.render(id, db.project.value_or(chaos::ProjectConfig{}), {item}, opts);
             if (!text) {
@@ -545,12 +559,15 @@ int main(int argc, char** argv) {
         }
         if (projects->parsed()) {
             auto store = chaos::ProjectStore::load();
+            if (!store.load_error.empty()) {
+                return fail(store.load_error);
+            }
             if (projects_list->parsed()) {
                 fmt::print("file: {}\n", chaos::path_to_utf8(store.path));
                 fmt::print("active: {}\n\n", store.active_id.value_or("(none)"));
                 if (store.projects.empty()) {
                     fmt::print("(no saved projects)\n");
-                    fmt::print("Add with: chaos projects add <id> --source <path|url|github>\n");
+                    fmt::print("Add with: lagoon projects add <id> --source <path|url|github>\n");
                     return 0;
                 }
                 for (const auto& profile : store.projects) {
