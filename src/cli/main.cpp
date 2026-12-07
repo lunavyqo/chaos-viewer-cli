@@ -458,7 +458,13 @@ int main(int argc, char** argv) {
                 opts.quick_addition = chaos::trim_copy(append);
             }
             if (id == chaos::cpp_migrate_id) {
-                opts.cpp_migrate_phase = chaos::parse_cpp_migrate_phase(cpp_phase).value_or(chaos::CppMigratePhase::Phase1SdkNamespaces);
+                if (cpp_phase.empty()) {
+                    opts.cpp_migrate_phase = chaos::CppMigratePhase::Phase1SdkNamespaces;
+                } else if (const auto phase = chaos::parse_cpp_migrate_phase(cpp_phase)) {
+                    opts.cpp_migrate_phase = *phase;
+                } else {
+                    return fail("unknown cpp phase '" + cpp_phase + "' (phase1 | general)");
+                }
             }
             auto text = store.render(id, db.project.value_or(chaos::ProjectConfig{}), {item}, opts);
             if (!text) {

@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`list --limit` rejects a negative count.** `--limit -1` no longer prints an empty list and exits 0.
 
+- **Unknown `--cpp-phase` is an error.** A typo no longer silently builds the phase1 prompt. Omitting the flag still means phase1.
+
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
   nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load
