@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Empty project list names `lagoon`.** The hint no longer tells you to run
   `chaos projects add`.
 
+- **Nested commands accept the atlas flags.** `lagoon claims list -i …` and
+  `lagoon claims list --repo …` parse, matching the docs.
+
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
   nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load

@@ -59,6 +59,13 @@ std::vector<std::string> utf8_command_line() {
 
 const std::string* ptr_if(const std::string& text) { return text.empty() ? nullptr : &text; }
 
+void enable_parent_options(CLI::App* command) {
+    for (auto* sub : command->get_subcommands({})) {
+        sub->fallthrough();
+        enable_parent_options(sub);
+    }
+}
+
 std::optional<std::filesystem::path> existing_dir(const char* env_key, const char* fallback) {
     if (const auto value = chaos::product_env(env_key)) {
         const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
@@ -301,9 +308,7 @@ int main(int argc, char** argv) {
     claims_exchange->add_option("--api", exchange_api, "claimsApi base URL")->required();
     claims->require_subcommand(1);
 
-    for (auto* sub : app.get_subcommands({})) {
-        sub->fallthrough();
-    }
+    enable_parent_options(&app);
 
     try {
 #ifdef _WIN32
