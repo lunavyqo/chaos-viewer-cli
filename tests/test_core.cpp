@@ -102,6 +102,23 @@ TEST_CASE("project profiles roundtrip") {
     CHECK_FALSE(chaos::sanitize_project_id("bad id").ok());
 }
 
+TEST_CASE("corrupt projects file is kept") {
+    TempDir dir;
+    const auto path = dir.path / "projects.toml";
+    const std::string original = "this is not toml [[[";
+    REQUIRE(chaos::write_text_file(path, original).ok());
+    auto store = chaos::ProjectStore::load_from_home(dir.path);
+    CHECK_FALSE(store.load_error.empty());
+    chaos::ProjectProfile profile;
+    profile.id = "intruder";
+    profile.name = "Intruder";
+    profile.source = "https://github.com/you/intruder";
+    CHECK_FALSE(store.upsert(profile).ok());
+    auto body = chaos::read_text_file(path);
+    REQUIRE(body.ok());
+    CHECK(body.value() == original);
+}
+
 TEST_CASE("claims markdown and locks") {
     const char* sm64 = R"(
 | Range | Who | Date | Status |

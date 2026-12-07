@@ -559,6 +559,9 @@ int main(int argc, char** argv) {
         }
         if (projects->parsed()) {
             auto store = chaos::ProjectStore::load();
+            if (!store.load_error.empty()) {
+                return fail(store.load_error);
+            }
             if (projects_list->parsed()) {
                 fmt::print("file: {}\n", chaos::path_to_utf8(store.path));
                 fmt::print("active: {}\n\n", store.active_id.value_or("(none)"));

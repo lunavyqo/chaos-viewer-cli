@@ -25,6 +25,7 @@ struct ProjectStore {
     std::vector<ProjectProfile> projects;
     std::filesystem::path config_path;
     std::optional<std::string> active_id;
+    std::string load_error;
 
     [[nodiscard]] static ProjectStore load();
     [[nodiscard]] static ProjectStore load_from_home(const std::filesystem::path& home);

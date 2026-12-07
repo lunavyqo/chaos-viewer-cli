@@ -1333,7 +1333,9 @@ std::string App::frame(int rows, int cols) {
             lines.push_back((index == model_sel ? "> " : "  ") + std::string(provenance_models[index].label) + "  " + provenance_models[index].slug);
         }
     } else if (screen == Screen::Setup) {
-        if (projects.projects.empty()) {
+        if (!projects.load_error.empty()) {
+            lines.push_back(projects.load_error);
+        } else if (projects.projects.empty()) {
             lines.emplace_back("No saved projects.  lagoon projects add <id> --source <path|url>");
         }
         for (std::size_t index = 0; index < projects.projects.size(); ++index) {
