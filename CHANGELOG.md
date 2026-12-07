@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`matched: 1` and `matched: 0` count as booleans.** A numeric 1 is no longer treated as unmatched.
 
+- **Stock prompts say Lagoon writes the overlay ELF.** The Hex-Rays note uses the same wording.
+
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
   nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load
