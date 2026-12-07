@@ -216,7 +216,7 @@ Result<WriteResponse> post_json(const HttpClient& client, std::string_view url, 
     std::vector<std::pair<std::string, std::string>> headers = {{"X-Api-Key", session.token}, {"Content-Type", "application/json"}};
     auto response = client.post_json(url, body.dump(), headers);
     if (!response.ok()) {
-        return Result<WriteResponse>::failure(std::string("POST ") + std::string(url) + ": " + response.message());
+        return Result<WriteResponse>::failure(response.message());
     }
     if (response.value().status == 401) {
         return Result<WriteResponse>::failure("unauthorized (401): session/API key rejected or expired");
@@ -508,7 +508,7 @@ Result<ClaimsSession> ClaimsClient::exchange_github_token(std::string_view acces
     nlohmann::json body = {{"accessToken", std::string(access_token)}};
     auto response = client.post_json(url, body.dump(), {{"Content-Type", "application/json"}});
     if (!response.ok()) {
-        return Result<ClaimsSession>::failure(std::string("POST ") + url + ": " + response.message());
+        return Result<ClaimsSession>::failure(response.message());
     }
     try {
         const auto json = nlohmann::json::parse(response.value().body);
