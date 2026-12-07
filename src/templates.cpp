@@ -456,15 +456,38 @@ Result<void> open_in_editor(const std::filesystem::path& path) {
     const std::string command = editor + " \"" + escaped + "\"";
 #ifdef _WIN32
     const auto shell = which_cmd("sh");
-    const auto program = shell ? *shell : path_from_utf8("cmd");
-    const std::vector<std::string> args = shell ? std::vector<std::string>{"-c", command} : std::vector<std::string>{"/c", command};
+    std::filesystem::path program;
+    std::vector<std::string> args;
+    if (shell) {
+        program = *shell;
+        args = {"-c", command};
+    } else {
+        program = path_from_utf8("cmd");
+        args = {"/c"};
+        std::error_code error;
+        if (std::filesystem::exists(path_from_utf8(editor), error)) {
+            args.push_back(editor);
+        } else {
+            std::istringstream words(editor);
+            std::string word;
+            while (words >> word) {
+                args.push_back(word);
+            }
+        }
+        args.push_back(path_to_utf8(path));
+    }
 #else
     const auto program = path_from_utf8("sh");
     const std::vector<std::string> args = {"-c", command};
 #endif
     const auto ran = run_command(program, args, nullptr, false);
     if (!ran.ok()) {
-        return Result<void>::failure("editor '" + editor + "' exited with " + std::to_string(ran.status));
+        std::string message = "editor '" + editor + "' exited with " + std::to_string(ran.status);
+        const auto detail = trim_copy(ran.err.empty() ? ran.out : ran.err);
+        if (!detail.empty()) {
+            message += ": " + detail;
+        }
+        return Result<void>::failure(std::move(message));
     }
     return Result<void>::success();
 }

@@ -119,6 +119,39 @@ TEST_CASE("corrupt projects file is kept") {
     CHECK(body.value() == original);
 }
 
+#ifdef _WIN32
+TEST_CASE("windows cmd editor is launched") {
+    TempDir dir;
+    const auto script = dir.path / "editor.cmd";
+    const auto marker = dir.path / "ran.txt";
+    const auto target = dir.path / "note.toml";
+    REQUIRE(chaos::write_text_file(target, "x\n").ok());
+    REQUIRE(chaos::write_text_file(script, "@echo off\r\necho ok> \"%~dp0ran.txt\"\r\nexit /b 0\r\n").ok());
+    const auto old_path = chaos::env_var("PATH");
+    const auto old_editor = chaos::env_var("EDITOR");
+    const auto old_visual = chaos::env_var("VISUAL");
+    chaos::set_env_var("PATH", "C:\\Windows\\System32");
+    chaos::set_env_var("VISUAL", chaos::path_to_utf8(script).c_str());
+    chaos::unset_env_var("EDITOR");
+    const auto opened = chaos::open_in_editor(target);
+    if (old_path) {
+        chaos::set_env_var("PATH", old_path->c_str());
+    }
+    if (old_editor) {
+        chaos::set_env_var("EDITOR", old_editor->c_str());
+    } else {
+        chaos::unset_env_var("EDITOR");
+    }
+    if (old_visual) {
+        chaos::set_env_var("VISUAL", old_visual->c_str());
+    } else {
+        chaos::unset_env_var("VISUAL");
+    }
+    REQUIRE_MESSAGE(opened.ok(), opened.message());
+    CHECK(chaos::read_text_file(marker).ok());
+}
+#endif
+
 TEST_CASE("claims markdown and locks") {
     const char* sm64 = R"(
 | Range | Who | Date | Status |

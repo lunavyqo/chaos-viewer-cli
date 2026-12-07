@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A broken `projects.toml` is an error.** Listing it no longer looks like an empty project list, and the next save does not replace the file.
 
+- **Windows `templates edit` can start a `.cmd` editor.** The editor and the file are separate arguments, and a failure includes the editor's own message.
+
 - **Overlay IDA open is usable** — raw overlay `.bin` files have no header, so
   `idb_open` loaded them at `0x0` as the wrong ISA and Hex-Rays produced
   nothing. Chaos now writes `extracted/ida/ovNNN.elf` (ARM ELF at the ROM load
