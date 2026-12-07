@@ -550,7 +550,7 @@ int main(int argc, char** argv) {
                 fmt::print("active: {}\n\n", store.active_id.value_or("(none)"));
                 if (store.projects.empty()) {
                     fmt::print("(no saved projects)\n");
-                    fmt::print("Add with: chaos projects add <id> --source <path|url|github>\n");
+                    fmt::print("Add with: lagoon projects add <id> --source <path|url|github>\n");
                     return 0;
                 }
                 for (const auto& profile : store.projects) {
