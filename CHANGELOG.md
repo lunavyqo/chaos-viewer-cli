@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Local prompt config is `tools/lagoon.config.json`.
 
 - **Atlas name** — discovery, errors, and docs use `lagoon-db.json`. Published
-  `lagoon-db.json` atlases, including sm64ds, are no longer probed.
+  `chaos-db.json` atlases, including sm64ds, are no longer probed.
 
 - **C++20 rewrite** — `lagoon` is built with CMake, Ninja, and Clang. CLI, TUI,
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
