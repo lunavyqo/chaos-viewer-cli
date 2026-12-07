@@ -113,7 +113,7 @@ Result<std::pair<ChaosDb, DataSource>> load_lagoon_db(const HttpClient& client, 
         }
         auto db = parse_lagoon_db_json(text.value());
         if (!db.ok()) {
-            return Result<std::pair<ChaosDb, DataSource>>::failure("parse lagoon-db.json");
+            return Result<std::pair<ChaosDb, DataSource>>::failure(db.message());
         }
         return std::make_pair(std::move(db.value()), std::move(source));
     }
