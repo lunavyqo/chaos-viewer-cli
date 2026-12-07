@@ -72,6 +72,15 @@ std::optional<bool> json_bool_key(const nlohmann::json& object, const char* key)
     if (object.at(key).is_boolean()) {
         return object.at(key).get<bool>();
     }
+    if (object.at(key).is_number_integer()) {
+        const auto number = object.at(key).get<std::int64_t>();
+        if (number == 0) {
+            return false;
+        }
+        if (number == 1) {
+            return true;
+        }
+    }
     return std::nullopt;
 }
 

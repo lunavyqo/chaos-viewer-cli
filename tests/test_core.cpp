@@ -37,6 +37,21 @@ TEST_CASE("details base keeps a trailing separator") {
     CHECK(chaos::details_base_from_source(url) == "https://raw.githubusercontent.com/o/r/lagoon-data/details/");
 }
 
+TEST_CASE("numeric matched flags") {
+    const char* text = R"({
+      "stats": {"totalFunctions": 2, "matchedFunctions": 1, "totalBytes": 2, "matchedBytes": 1, "moduleCount": 1},
+      "functions": [
+        {"id": "a", "module": "arm9", "name": "one", "addr": 1, "size": 1, "matched": 1},
+        {"id": "b", "module": "arm9", "name": "zero", "addr": 2, "size": 1, "matched": 0}
+      ]
+    })";
+    auto parsed = chaos::parse_lagoon_db_json(text);
+    REQUIRE(parsed.ok());
+    REQUIRE(parsed.value().functions.size() == 2);
+    CHECK(parsed.value().functions[0].matched);
+    CHECK_FALSE(parsed.value().functions[1].matched);
+}
+
 TEST_CASE("provenance json roundtrip") {
     chaos::MatchProvenance ai;
     ai.kind = chaos::ProvenanceKind::Ai;
