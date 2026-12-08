@@ -1,7 +1,6 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
-#include "chaos/conventions.hpp"
 #include "chaos/cpp_migrate.hpp"
 #include "chaos/http.hpp"
 #include "chaos/langmode.hpp"
@@ -245,14 +244,12 @@ int main(int argc, char** argv) {
     std::string add_source;
     std::string add_name;
     std::string add_branch;
-    std::string add_convention = "default";
     std::string add_local;
     bool use_now = false;
     projects_add->add_option("id", add_id, "Profile id")->required();
     projects_add->add_option("--source", add_source, "Path, raw JSON URL, or GitHub repo URL")->required();
     projects_add->add_option("--name", add_name, "Display name");
     projects_add->add_option("--branch", add_branch, "Branch for GitHub discovery");
-    projects_add->add_option("--convention", add_convention, "default | experimental")->default_val("default");
     projects_add->add_option("--local-repo", add_local, "Local decomp checkout");
     projects_add->add_flag("--use", use_now, "Mark as the active project");
     auto* projects_remove = projects->add_subcommand("remove", "Remove a saved project");
@@ -261,11 +258,6 @@ int main(int argc, char** argv) {
     auto* projects_use = projects->add_subcommand("use", "Set the active project");
     std::string use_id;
     projects_use->add_option("id", use_id, "Profile id")->required();
-    auto* projects_convention = projects->add_subcommand("convention", "Set a profile convention");
-    std::string convention_id;
-    std::string convention_name;
-    projects_convention->add_option("id", convention_id, "Profile id")->required();
-    projects_convention->add_option("convention", convention_name, "default | experimental")->required();
     auto* projects_local = projects->add_subcommand("local-repo", "Set or clear the local decomp path");
     std::string local_id;
     std::string local_path;
@@ -572,7 +564,7 @@ int main(int argc, char** argv) {
                 }
                 for (const auto& profile : store.projects) {
                     const char* mark = store.active_id && *store.active_id == profile.id ? "*" : " ";
-                    fmt::print("{} {:<16}  [{:<12}]  {}\n", mark, profile.id, chaos::convention_label(profile.convention), profile.source);
+                    fmt::print("{} {:<16}  {}\n", mark, profile.id, profile.source);
                     if (profile.name != profile.id) {
                         fmt::print("    name: {}\n", profile.name);
                     }
@@ -585,10 +577,6 @@ int main(int argc, char** argv) {
                 return 0;
             }
             if (projects_add->parsed()) {
-                auto convention = chaos::parse_convention(add_convention);
-                if (!convention) {
-                    return fail("unknown convention '" + add_convention + "' (use default or experimental)");
-                }
                 chaos::ProjectProfile profile;
                 profile.id = add_id;
                 profile.name = add_name.empty() ? add_id : add_name;
@@ -596,7 +584,6 @@ int main(int argc, char** argv) {
                 if (!add_branch.empty()) {
                     profile.branch = add_branch;
                 }
-                profile.convention = *convention;
                 if (const auto* previous = store.get(add_id)) {
                     profile.local_repo = previous->local_repo;
                     profile.atlas_url = previous->atlas_url;
@@ -615,7 +602,7 @@ int main(int argc, char** argv) {
                     }
                     fmt::print("active → {}\n", profile.id);
                 }
-                fmt::print("saved {} [{}] → {}\n", profile.id, chaos::convention_label(*convention), chaos::path_to_utf8(store.path));
+                fmt::print("saved {} → {}\n", profile.id, chaos::path_to_utf8(store.path));
                 return 0;
             }
             if (projects_remove->parsed()) {
@@ -635,24 +622,6 @@ int main(int argc, char** argv) {
                     return fail(active.message());
                 }
                 fmt::print("active_project = {}\n", use_id);
-                return 0;
-            }
-            if (projects_convention->parsed()) {
-                auto convention = chaos::parse_convention(convention_name);
-                if (!convention) {
-                    return fail("unknown convention '" + convention_name + "' (use default or experimental)");
-                }
-                const auto* existing = store.get(convention_id);
-                if (existing == nullptr) {
-                    return fail("unknown project '" + convention_id + "'");
-                }
-                auto profile = *existing;
-                profile.convention = *convention;
-                auto saved = store.upsert(profile);
-                if (!saved) {
-                    return fail(saved.message());
-                }
-                fmt::print("{} convention → {}\n", convention_id, chaos::convention_label(*convention));
                 return 0;
             }
             if (projects_local->parsed()) {

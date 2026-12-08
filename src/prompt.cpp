@@ -470,8 +470,4 @@ std::string build_prompt(const ProjectConfig& project, const std::vector<Functio
     return build_builtin_prompt(project, functions, options);
 }
 
-std::string build_experimental_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options) {
-    return build_builtin_prompt(project, functions, options);
-}
-
 }  // namespace chaos

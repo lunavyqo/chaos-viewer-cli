@@ -116,9 +116,6 @@ Result<std::vector<ProjectProfile>> load_projects_file(const std::filesystem::pa
             if (auto branch = (*row)["branch"].value<std::string>(); branch && !branch->empty()) {
                 profile.branch = *branch;
             }
-            if (auto convention = (*row)["convention"].value<std::string>()) {
-                profile.convention = parse_convention(*convention).value_or(Convention::Default);
-            }
             if (auto local = (*row)["local_repo"].value<std::string>(); local && !local->empty()) {
                 profile.local_repo = *local;
             }
@@ -145,7 +142,6 @@ std::string projects_toml(const std::vector<ProjectProfile>& projects) {
         if (project.branch) {
             out << "branch = " << toml_basic(*project.branch) << '\n';
         }
-        out << "convention = " << toml_basic(convention_label(project.convention)) << '\n';
         if (project.local_repo) {
             out << "local_repo = " << toml_basic(*project.local_repo) << '\n';
         }

@@ -34,7 +34,6 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 
 - Load atlas data from a local path, raw JSON URL, or GitHub repo (probes the same
   locations as the web viewer); **multiple saved projects** with switch / resume
-  and per-project **conventions** (`default` full tracking; `experimental` is an alias)
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
@@ -48,7 +47,7 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `lagoon` = match + provenance /
-  attempt tree; `lagoon-experimental` is an alias; **`lagoon-cpp-migrate`** =
+  attempt tree; **`lagoon-cpp-migrate`** =
   readable C++ remake per the decomp runbook; user TOML under
   `~/.config/lagoon/templates`). Prompt `h` can attach Hex-Rays or Ghidra
   dumps ([docs](docs/hexrays-mcp.md))

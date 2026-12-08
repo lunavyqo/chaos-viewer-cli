@@ -67,8 +67,6 @@ struct FunctionPrompt {
                                                                    const PromptOptions& options);
 [[nodiscard]] std::string build_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options);
 [[nodiscard]] std::string build_builtin_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options);
-[[nodiscard]] std::string build_experimental_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions,
-                                                    const PromptOptions& options);
 [[nodiscard]] std::vector<std::string> claims_and_cleanup_block(const ProjectConfig& project, std::size_t count, const ClaimsSession* session);
 [[nodiscard]] std::string operator_github_handle(const PromptOptions& options);
 

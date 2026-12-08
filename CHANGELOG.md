@@ -22,10 +22,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Project conventions.** There is no `default` / `experimental` switch, `v`
+  key, or `lagoon projects convention`. A profile is an atlas source plus an
+  optional local checkout. Older `convention` keys in `projects.toml` are
+  ignored. `lagoon-experimental` still selects the `lagoon` prompt.
+
 - **Tools page.** The card catalog and `5` are gone. Pages are Overview,
   Priorities, Prompt, and Claims.
 
 ### Fixed
+
+- **Tab moves between pages.** The key was dropped when the console delivered it
+  as a control character, so Overview, Priorities, Prompt, and Claims did not
+  change. Shift+Tab moves the other way. `1`–`4` still jump directly.
 
 - **The TUI follows the window size.** Resizing redraws immediately. The
   screen clear and the window background use the same color, so the new area

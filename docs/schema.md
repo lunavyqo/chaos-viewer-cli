@@ -44,7 +44,7 @@ This CLI is schema-compatible with
       "sibling": "optional",
       "matchProvenance": {
         "kind": "ai",
-        "model": "optional under default; required under experimental when matched",
+        "model": "required when kind is ai",
         "reasoning": "optional reasoning / effort level (e.g. high)",
         "harness": "optional pipeline id (e.g. fanout-v3)"
       }
@@ -58,14 +58,13 @@ This CLI is schema-compatible with
 | Field | Meaning |
 |---|---|
 | **`author`** | **Who** matched it (GitHub login). Credit shown on the function. |
-| **`matchProvenance`** | **How** it was matched (experimental). Method only — no operator name. |
+| **`matchProvenance`** | **How** it was matched. Method only — no operator name. |
 
 Do not put the operator in both places. Credit = `author` only.
 
-### `matchProvenance` (experimental)
+### `matchProvenance`
 
-Optional on **default** atlases. Under **experimental**, every **matched**
-function should record **how** it was matched:
+Optional. A matched function can record **how** it was matched:
 
 | kind | fields |
 |---|---|
@@ -84,12 +83,12 @@ function should record **how** it was matched:
 Legacy ledgers may still contain `matchProvenance.by`; the CLI ignores it for
 credit (use `author`).
 
-### Full attempt history (experimental decomp repos)
+### Full attempt history
 
 Per-try history lives in the **decomp project** (e.g.
 `config/match_attempts.jsonl`), not in the published atlas. Every iteration
 should be appended — matched, near-miss, no_progress, compile_error, failed,
-skipped — even when near-miss did not improve. See the experimental project’s
+skipped — even when near-miss did not improve. See the decomp project’s
 `tools/log_attempt.py` / `notes/match-attempts.md`. The stock
 `lagoon` prompt requires a MATCH_RESULT block for each try.
 

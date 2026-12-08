@@ -18,7 +18,7 @@ for the right repo instead of reloading a stashed electroplankton/sm64 raw file.
 
 Suggested ids use the **repo name** (`sm64ds-decomp`), never a mangled full URL.
 
-Each profile also stores a **data-tracking convention** (see below) and an
+Each profile also stores an
 optional **`local_repo`** path (the decomp checkout on this machine, used when
 launching Grok with `g` in the TUI).
 
@@ -35,7 +35,6 @@ lagoon projects local-repo electroplankton ~/Documents/SGH/electroplankton-decom
 lagoon projects add electro \
   --source https://github.com/you/electroplankton-decomp \
   --local-repo ~/Documents/SGH/electroplankton-decomp \
-  --convention experimental \
   --use-now
 
 # Clear
@@ -88,18 +87,7 @@ URLs, …). Keep that file in sync with the decomp’s real matching pin (e.g.
 sm64ds docs / `match.py` default `2004/b56`) so agents are not steered by a
 stale lagoon-db `COMPILER:` / `--version` string.
 
-## Conventions
-
-Per-project switch for how this CLI tracks / interprets atlas data:
-
-| Convention | Meaning |
-|---|---|
-| **default** | Full tracking: match provenance required on matches; stock prompt includes MATCH_RESULT / attempt tree. |
-| **experimental** | **Alias of default** (kept so older `projects.toml` values still load). |
-
-Missing `convention` keys in older `projects.toml` files load as **default**.
-
-### Stock tracking (formerly “experimental only”)
+## How a match is recorded
 
 1. **Match method + classic author**  
    - **`author`** — who matched (GitHub login)  
@@ -146,7 +134,7 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
    Full history stays out of `lagoon-db.json` (size); the atlas keeps lean credit
    + final how. The jsonl is where the tree lives.
 
-3. **Stock prompt `lagoon`** (and alias `lagoon-experimental`)  
+3. **Stock prompt `lagoon`**  
    Emits `MATCH_RESULT` with tree ids, `author` (credit) + `matchProvenance`
    (method) + attempt status/scores. Model / reasoning / harness are chosen once
    in the TUI (`m` model picker · `y` / `w` for reasoning / harness) and
@@ -157,15 +145,12 @@ Missing `convention` keys in older `projects.toml` files load as **default**.
 ```bash
 # Add profiles
 lagoon projects add sm64ds --source https://github.com/tangosdev/sm64ds-decomp --use-now
-lagoon projects add my-exp --source https://github.com/you/my-repo --convention experimental
 lagoon projects add electro --source /path/to/electroplankton/lagoon-db.json
 lagoon projects add ep-url --source https://raw.githubusercontent.com/…/lagoon-db.json
 
-# List / select / convention / local_repo
+# List / select / local_repo
 lagoon projects list
 lagoon projects use electro
-lagoon projects convention my-exp experimental
-lagoon projects convention sm64ds default
 lagoon projects local-repo electro ~/path/to/electroplankton-decomp
 lagoon projects remove old-id
 lagoon projects dir
@@ -184,7 +169,6 @@ export LAGOON_PROJECT=sm64ds
 - Hub keys:
   - **j/k** — select saved project
   - **enter** — load selected project (or typed source if input focused)
-  - **v** — cycle selected project’s convention (`default` ↔ `experimental`) and save
   - **r** — set **local decomp path** for the selected project (Grok `g` cwd).
     Prefills the current value; type a path (`~/…` ok), **enter** to save
     (must be an existing directory), empty + enter clears, **esc** cancels.
@@ -194,6 +178,4 @@ export LAGOON_PROJECT=sm64ds
   - **d** — delete selected profile (asks **y/n** first)
   - **esc** — back to Overview if something is already loaded
 
-Header shows the active profile id and convention when loaded.
-List rows show `[default]` / `[experimental]` and `local:…` / `local:(unset)`
-next to each id.
+Header shows the atlas name. List rows show `local:…` / `local:(unset)` next to each id.

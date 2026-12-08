@@ -338,11 +338,16 @@ void write_optional(std::ostringstream& out, const char* key, const std::optiona
 
 }  // namespace
 
-std::string_view canonical_template_id(std::string_view id) { return id; }
+std::string_view canonical_template_id(std::string_view id) {
+    if (id == "lagoon-experimental" || id == "chaos-experimental" || id == "chaos-viewer") {
+        return builtin_template_id;
+    }
+    return id;
+}
 
 bool is_builtin_template_id(std::string_view id) {
     const auto key = canonical_template_id(id);
-    return key == builtin_template_id || key == builtin_experimental_id || key == cpp_migrate_id;
+    return key == builtin_template_id || key == cpp_migrate_id;
 }
 
 std::optional<std::size_t> provenance_model_index(std::string_view slug) {
@@ -592,10 +597,7 @@ TemplateStore TemplateStore::load() {
     normalize_provenance_config(store.config);
     seed_example_template(store.templates_dir);
     store.entries.push_back(TemplateEntry{builtin_template_id, builtin_template_name,
-                                          "Stock: match task + MATCH_RESULT attempt tree + matchProvenance (default)", true, std::nullopt,
-                                          std::nullopt});
-    store.entries.push_back(TemplateEntry{builtin_experimental_id, builtin_experimental_name,
-                                          "Same body as lagoon (kept for older default_template ids)", true, std::nullopt, std::nullopt});
+                                          "Stock: match task + MATCH_RESULT attempt tree + matchProvenance", true, std::nullopt, std::nullopt});
     store.entries.push_back(TemplateEntry{cpp_migrate_id, cpp_migrate_name,
                                           "C++ remake: review runbook, idiomatic readable C++, byte-match (Phase 1 layout-free by default)", true,
                                           std::nullopt, std::nullopt});

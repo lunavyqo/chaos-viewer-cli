@@ -1,6 +1,5 @@
 #pragma once
 
-#include "chaos/conventions.hpp"
 #include "chaos/result.hpp"
 
 #include <filesystem>
@@ -15,7 +14,6 @@ struct ProjectProfile {
     std::string name;
     std::string source;
     std::optional<std::string> branch;
-    Convention convention = Convention::Default;
     std::optional<std::string> local_repo;
     std::optional<std::string> atlas_url;
 };

@@ -13,8 +13,6 @@ namespace chaos {
 
 inline constexpr const char* builtin_template_id = "lagoon";
 inline constexpr const char* builtin_template_name = "Lagoon (match + provenance)";
-inline constexpr const char* builtin_experimental_id = "lagoon-experimental";
-inline constexpr const char* builtin_experimental_name = "Lagoon (alias · was experimental)";
 
 struct ProvenanceModel {
     const char* slug;

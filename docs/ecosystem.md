@@ -74,9 +74,8 @@ flowchart TB
   HTTP["http.cpp<br/>WinHTTP / libcurl gzip client"]
   SCHEMA["schema.cpp<br/>ChaosDb · ChaosFunction · ProjectConfig · MatchProvenance"]
   PROJ["projects.cpp<br/>projects.toml profiles"]
-  CONV["conventions.cpp<br/>default vs experimental rules"]
   PRIO["prioritize.cpp<br/>nearly · scaffolded · biggest · smallest"]
-  PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin + experimental MATCH_RESULT body"]
+  PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin MATCH_RESULT body"]
   TPL["templates.cpp<br/>config.toml · user TOML · model picker list"]
   CLAIMS["claims.cpp<br/>list / try-lock · CLAIMS.md merge"]
   LAUNCH["launch.cpp<br/>spawn agent terminal"]
@@ -95,7 +94,6 @@ flowchart TB
   TUI --> CLAIMS
   TUI --> LAUNCH
   TUI --> PRIO
-  TUI --> CONV
   TUI --> CLIP
   LOAD --> DISC
   LOAD --> HTTP
@@ -110,7 +108,7 @@ flowchart TB
 | Path | Written by | Contents |
 |------|------------|----------|
 | `config.toml` | templates / TUI | default_template, default_agent, agent bins/args, **provenance_model / reasoning / harness** |
-| `projects.toml` | projects | profiles: source, convention, local_repo, active |
+| `projects.toml` | projects | profiles: source, local_repo, active |
 | `templates/*.toml` | user / Prompt `n` | custom prompt templates |
 | `last-agent-run.command` | grok_launch | last launch helper script |
 
@@ -128,7 +126,7 @@ flowchart TB
 
 | Screen | State changers |
 |--------|----------------|
-| Setup | source, project list, convention `v`, local_repo `r`, save/delete |
+| Setup | source, project list, local_repo `r`, save/delete |
 | Overview | nav, filter `m`, sort `s`, search `/`, batch `b`, mass-batcher `,`/`.` |
 | Priorities | mode `n`, batch, jump, mass-batcher |
 | Prompt | template `t`/`n`/`e`, drafts `d`/`h`, model `m`, reasoning `y`, harness `w`, copy `c`, agent `g` |
@@ -157,7 +155,7 @@ flowchart LR
 ```
 
 CLI built-in template **`lagoon`** mirrors the web prompt shape. Alias
-**`lagoon-experimental`** is the same body.
+Older template ids `lagoon-experimental` and `chaos-viewer` select that same body.
 
 ---
 
@@ -354,7 +352,7 @@ flowchart LR
     GHIDRA2["optional ghidra_out"]
   end
 
-  subgraph for_experimental["Experimental convention"]
+  subgraph for_experimental["Attempt log"]
     MATCH_RESULT["MATCH_RESULT in prompt"]
     LOG2["operator/agent → attempt jsonl"]
     BANK2["bank → final provenance"]
@@ -372,36 +370,19 @@ flowchart LR
 | Lagoon feature | Decomp side |
 |---------------|-------------|
 | Load atlas | `lagoon-db.json` (+ details) anywhere HTTP or path |
-| Project profile | `source` + optional `local_repo` + `convention` |
+| Project profile | `source` + optional `local_repo` |
 | Prompt verify lines | `project.verifyCommand` / rules in atlas or config |
 | Drafts `d` | detail `draft` or NONMATCHING C surfaced in details |
 | Ghidra `h` | `local_repo/ghidra_out` or `LAGOON_GHIDRA_DIR` |
-| Experimental | agent emits MATCH_RESULT; tools append attempt + bank ledgers |
+| Attempt log | agent emits MATCH_RESULT; tools append attempt + bank ledgers |
 | `g` launch | agent cwd = `local_repo` |
 
 ---
 
-## 6. Conventions (repo policy, not game identity)
+## 6. One atlas
 
-```mermaid
-flowchart TB
-  subgraph def["convention = default"]
-    D1["Browse + lagoon prompt"]
-    D2["author credit"]
-    D3["No attempt-tree requirement"]
-  end
-
-  subgraph exp["convention = experimental"]
-    E1["Browse + lagoon-experimental prompt"]
-    E2["author + matchProvenance"]
-    E3["MATCH_RESULT every try"]
-    E4["Attempt tree + bank provenance tools"]
-    E5["TUI m / y / w pickers"]
-  end
-```
-
-Same generic repo can use either convention. Experimental **adds** logging
-discipline; it does not replace verify or src/.
+A project points at an atlas. The function and data lists in that file are what
+Lagoon shows. There is no per-project tracking mode.
 
 ---
 
@@ -538,9 +519,8 @@ flowchart LR
 - [ ] Agent (any harness)
 - [ ] `src/` edits
 
-### Experimental logging
+### Attempt log
 
-- [ ] convention = experimental
 - [ ] Attempt log tool + jsonl
 - [ ] Bank + final provenance ledger
 - [ ] TUI `m` / `y` / `w`

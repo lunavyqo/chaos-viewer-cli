@@ -47,17 +47,10 @@ std::string App::frame(int rows, int cols) {
 
     auto project_label = [&]() {
         const std::string atlas = db ? db->project_name() : "lagoon";
-        std::string conv = "default";
-        if (projects.active_id) {
-            if (const auto* profile = projects.get(*projects.active_id)) {
-                conv = convention_label(profile->convention);
-                if (*projects.active_id != atlas) {
-                    return atlas + " [" + *projects.active_id + "/" + conv + "]";
-                }
-                return *projects.active_id + " [" + conv + "]";
-            }
+        if (projects.active_id && projects.get(*projects.active_id) != nullptr && *projects.active_id != atlas) {
+            return atlas + " [" + *projects.active_id + "]";
         }
-        return atlas + " [" + conv + "]";
+        return atlas;
     };
 
     const Rect header_inner = canvas.box(header, "", border_tone, paper);
@@ -146,13 +139,7 @@ std::string App::frame(int rows, int cols) {
         if (function->author) {
             lines.push_back("author: " + *function->author);
         }
-        Convention convention = Convention::Default;
-        if (projects.active_id) {
-            if (const auto* profile = projects.get(*projects.active_id)) {
-                convention = profile->convention;
-            }
-        }
-        for (const auto& line : Tracking::provenance_detail_lines(convention, *function)) {
+        for (const auto& line : provenance_lines(*function)) {
             lines.push_back(line);
         }
         if (!attempt_log_loaded) {
@@ -295,7 +282,7 @@ std::string App::frame(int rows, int cols) {
         if (!inner.empty()) {
             const auto parts = chaos::ui::split_vertical(inner, {-1, 3});
             const Rect list_area = parts.empty() ? inner : parts[0];
-            const Rect list_inner = canvas.box(list_area, setup_focus_list ? " Saved projects  [focused]  j/k enter v=convention r=path d " : " Saved projects ",
+            const Rect list_inner = canvas.box(list_area, setup_focus_list ? " Saved projects  [focused]  j/k enter r=path d " : " Saved projects ",
                                                border_tone, paper);
             if (projects.projects.empty()) {
                 canvas.text(list_inner.x, list_inner.y, "  (none yet — type a source below, enter to load, s to save)", muted, list_inner.w);
@@ -306,14 +293,13 @@ std::string App::frame(int rows, int cols) {
                 const bool active = projects.active_id && *projects.active_id == profile.id;
                 const Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : paper;
                 const std::string local = profile.local_repo ? "  · local:" + *profile.local_repo : "  · local:(unset)";
-                const std::string line = std::string(selected ? "› " : "  ") + (active ? "* " : "  ") + profile.id + "  [" + convention_label(profile.convention) +
-                                         "]  " + profile.source + local;
+                const std::string line = std::string(selected ? "› " : "  ") + (active ? "* " : "  ") + profile.id + "  " + profile.source + local;
                 canvas.row(list_inner.x, list_inner.y + static_cast<int>(index), list_inner.w, line, tone);
             }
             if (parts.size() > 1) {
                 const std::string help_line = delete_confirm ? "y = permanently remove this saved profile · n or esc = keep it"
                                                               : repo_edit ? "Type a path · enter save · empty + enter clears · esc cancel"
-                                                                           : "j/k list · enter load · v convention · r local path · Shift+s save · d delete · q quit";
+                                                                           : "j/k list · enter load · r local path · Shift+s save · d delete · q quit";
                 canvas.text(parts[1].x, parts[1].y, help_line, muted, parts[1].w);
             }
             if (!projects.load_error.empty()) {
@@ -522,7 +508,7 @@ std::string App::frame(int rows, int cols) {
         } else if (model_picker) {
             global = {{"j/k", "select model"}, {"enter", "use model"}, {"esc", "close"}};
         } else if (screen == Screen::Setup) {
-            global = {{"j/k", "list"}, {"enter", "load"}, {"v", "convention"}, {"r", "local repo"}, {"S-s", "save profile"}, {"d", "delete"}, {"q", "quit"}};
+            global = {{"j/k", "list"}, {"enter", "load"}, {"r", "local repo"}, {"S-s", "save profile"}, {"d", "delete"}, {"q", "quit"}};
         } else if (searching) {
             global = {{"type", "filter"}, {"enter", "apply"}, {"esc", "cancel search"}};
         } else {

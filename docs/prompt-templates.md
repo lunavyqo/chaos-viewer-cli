@@ -6,9 +6,8 @@ pick them in the TUI and set a default.
 | Built-in id | When to use |
 |-------------|-------------|
 | **`lagoon`** | **Default stock** — match task + **`author`** + **`matchProvenance`** + MATCH_RESULT attempt tree |
-| **`lagoon-experimental`** | **Alias** of `lagoon` |
 
-Both built-ins render the same body. Custom user templates are never auto-switched.
+Older ids `lagoon-experimental`, `chaos-experimental`, and `chaos-viewer` select `lagoon`. Custom user templates are never auto-switched.
 
 ## Where files live
 

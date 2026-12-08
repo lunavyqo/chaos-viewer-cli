@@ -5,7 +5,6 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
-#include "chaos/conventions.hpp"
 #include "chaos/cpp_migrate.hpp"
 #include "chaos/langmode.hpp"
 #include "chaos/launch.hpp"
@@ -145,7 +144,9 @@ void Terminal::open() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     SetConsoleMode(output_, output_mode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT);
+    // Virtual-terminal input turns Tab into a bare control character and drops the
+    // virtual key. Page switches need VK_TAB, so leave that mode off.
+    SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS);
     DWORD written = 0;
     // 234 is #1c1c1c. OSC 11 paints the window padding, which SGR cannot reach.
     const char* enter = "\033[?1049h\033[?25l\033]11;#1c1c1c\a";
@@ -285,6 +286,74 @@ Key Terminal::read_key() {
             break;
         }
         const wchar_t ch = event.uChar.UnicodeChar;
+        if (ch == L'\t') {
+            key.code = key.shift ? Key::Code::BackTab : Key::Code::Tab;
+            return key;
+        }
+        if (ch == 0x1B) {
+            std::string seq;
+            for (int step = 0; step < 8; ++step) {
+                if (WaitForSingleObject(input_, 20) != WAIT_OBJECT_0) {
+                    break;
+                }
+                INPUT_RECORD next{};
+                DWORD got = 0;
+                if (PeekConsoleInputW(input_, &next, 1, &got) == FALSE || got == 0 || next.EventType != KEY_EVENT) {
+                    break;
+                }
+                if (!next.Event.KeyEvent.bKeyDown) {
+                    ReadConsoleInputW(input_, &next, 1, &got);
+                    continue;
+                }
+                const wchar_t next_ch = next.Event.KeyEvent.uChar.UnicodeChar;
+                if (next_ch < 32 || next_ch >= 127) {
+                    break;
+                }
+                ReadConsoleInputW(input_, &next, 1, &got);
+                seq.push_back(static_cast<char>(next_ch));
+                if (seq == "[A" || seq == "OA") {
+                    key.code = Key::Code::Up;
+                    return key;
+                }
+                if (seq == "[B" || seq == "OB") {
+                    key.code = Key::Code::Down;
+                    return key;
+                }
+                if (seq == "[C" || seq == "OC") {
+                    key.code = Key::Code::Right;
+                    return key;
+                }
+                if (seq == "[D" || seq == "OD") {
+                    key.code = Key::Code::Left;
+                    return key;
+                }
+                if (seq == "[H" || seq == "OH" || seq == "[1~") {
+                    key.code = Key::Code::Home;
+                    return key;
+                }
+                if (seq == "[F" || seq == "OF" || seq == "[4~") {
+                    key.code = Key::Code::End;
+                    return key;
+                }
+                if (seq == "[Z") {
+                    key.code = Key::Code::BackTab;
+                    return key;
+                }
+                if (seq == "[5~") {
+                    key.code = Key::Code::PageUp;
+                    return key;
+                }
+                if (seq == "[6~") {
+                    key.code = Key::Code::PageDown;
+                    return key;
+                }
+                if (seq != "[" && seq != "O" && seq != "[1" && seq != "[4" && seq != "[5" && seq != "[6") {
+                    break;
+                }
+            }
+            key.code = Key::Code::Esc;
+            return key;
+        }
         if (ch >= 32 && ch < 127) {
             key.code = Key::Code::Char;
             key.ch = static_cast<char>(ch);
@@ -401,7 +470,7 @@ struct App {
     bool delete_confirm = false;
     bool agent_picker = false;
     bool model_picker = false;
-    std::string status = "Project list · j/k enter · v convention · r local path · Shift+s save · d";
+    std::string status = "Project list · j/k enter · r local path · Shift+s save · d";
     std::string search;
     std::string edit;
     std::string prompt_text;
@@ -973,7 +1042,7 @@ void App::on_key(const Key& key) {
             status = "Project list";
             return;
         }
-        if (key.code == Key::Code::Tab) {
+        if (!db && key.code == Key::Code::Tab) {
             setup_focus_list = !setup_focus_list;
             return;
         }
@@ -986,14 +1055,6 @@ void App::on_key(const Key& key) {
         if (setup_focus_list && (key.code == Key::Code::Down || lower == 'j')) {
             if (!projects.projects.empty()) {
                 project_sel = (project_sel + 1) % projects.projects.size();
-            }
-            return;
-        }
-        if (setup_focus_list && lower == 'v' && project_sel < projects.projects.size()) {
-            auto profile = projects.projects[project_sel];
-            profile.convention = cycle_convention(profile.convention);
-            if (projects.upsert(profile)) {
-                status = profile.id + " convention " + convention_label(profile.convention);
             }
             return;
         }
@@ -1029,7 +1090,7 @@ void App::on_key(const Key& key) {
         projects.reload();
         screen = Screen::Setup;
         setup_focus_list = true;
-        status = "Project list · j/k enter · v convention · r local path · Shift+s save · d";
+        status = "Project list · j/k enter · r local path · Shift+s save · d";
         return;
     }
     if (key.code == Key::Code::Esc) {
@@ -1041,13 +1102,17 @@ void App::on_key(const Key& key) {
         return;
     }
     if (key.code == Key::Code::Tab || key.code == Key::Code::BackTab) {
-        int index = 0;
+        int index = -1;
         for (int i = 0; i < loaded_screen_count; ++i) {
             if (loaded_screens[i] == screen) {
                 index = i;
             }
         }
-        index = key.code == Key::Code::Tab ? (index + 1) % loaded_screen_count : (index + loaded_screen_count - 1) % loaded_screen_count;
+        if (index < 0) {
+            index = key.code == Key::Code::Tab ? 0 : loaded_screen_count - 1;
+        } else {
+            index = key.code == Key::Code::Tab ? (index + 1) % loaded_screen_count : (index + loaded_screen_count - 1) % loaded_screen_count;
+        }
         screen = loaded_screens[index];
         if (screen == Screen::Prompt) {
             rebuild_prompt();
@@ -1383,6 +1448,19 @@ void App::on_key(const Key& key) {
         detail_scroll += 5;
         return;
     }
+}
+
+std::vector<std::string> provenance_lines(const ChaosFunction& function) {
+    if (!function.matched) {
+        return {};
+    }
+    if (!function.match_provenance) {
+        return {"matched via: ⚠ MISSING (requires human or AI provenance)"};
+    }
+    if (!function.match_provenance->is_complete()) {
+        return {"matched via: ⚠ INCOMPLETE · " + function.match_provenance->summary() + "  (AI needs model + reasoning + harness)"};
+    }
+    return {"matched via: " + function.match_provenance->summary()};
 }
 
 #include "tui_frame.inc"

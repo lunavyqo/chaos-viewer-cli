@@ -1,6 +1,5 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
-#include "chaos/conventions.hpp"
 #include "chaos/discover.hpp"
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
@@ -80,20 +79,21 @@ TEST_CASE("project profiles roundtrip") {
     auto loaded = chaos::ProjectStore::load_from_home(dir.path);
     CHECK(loaded.active_id == "demo");
     REQUIRE(loaded.projects.size() == 1);
-    CHECK(loaded.projects[0].convention == chaos::Convention::Default);
+    CHECK(loaded.projects[0].source == "https://github.com/you/demo");
 
     const auto legacy = dir.path / "projects.toml";
-    REQUIRE(chaos::write_text_file(legacy, "[[projects]]\nid = \"legacy\"\nname = \"Legacy\"\nsource = \"https://github.com/you/legacy\"\n").ok());
+    REQUIRE(chaos::write_text_file(legacy, "[[projects]]\nid = \"legacy\"\nname = \"Legacy\"\nsource = \"https://github.com/you/legacy\"\nconvention = \"experimental\"\n").ok());
     auto missing = chaos::ProjectStore::load_from_home(dir.path);
     REQUIRE(missing.projects.size() == 1);
-    CHECK(missing.projects[0].convention == chaos::Convention::Default);
+    CHECK(missing.projects[0].id == "legacy");
     CHECK_FALSE(missing.projects[0].local_repo.has_value());
-    missing.projects[0].convention = chaos::Convention::Experimental;
     missing.projects[0].local_repo = "/tmp/my-decomp";
     REQUIRE(missing.save().ok());
     auto again = chaos::ProjectStore::load_from_home(dir.path);
-    CHECK(again.projects[0].convention == chaos::Convention::Experimental);
     CHECK(again.projects[0].local_repo == "/tmp/my-decomp");
+    const auto saved = chaos::read_text_file(legacy);
+    REQUIRE(saved.ok());
+    CHECK(saved.value().find("convention") == std::string::npos);
     CHECK(chaos::ProjectStore::suggest_id("https://github.com/you/sm64ds-decomp") == "sm64ds-decomp");
     CHECK(chaos::ProjectStore::suggest_id("https://raw.githubusercontent.com/you/electroplankton-decomp/lagoon-data/lagoon-db.json") == "electroplankton-decomp");
     CHECK_FALSE(chaos::sanitize_project_id("bad id").ok());
@@ -219,7 +219,9 @@ TEST_CASE("templates") {
     chaos::set_env_var("LAGOON_HOME", chaos::path_to_utf8(dir.path).c_str());
     auto store = chaos::TemplateStore::load();
     CHECK(store.get(chaos::builtin_template_id) != nullptr);
-    CHECK(store.get(chaos::builtin_experimental_id) != nullptr);
+    const auto* alias = store.get("lagoon-experimental");
+    REQUIRE(alias != nullptr);
+    CHECK(alias->id == chaos::builtin_template_id);
     CHECK(store.default_id() == chaos::builtin_template_id);
     CHECK(std::filesystem::exists(dir.path / "templates" / "short.toml"));
     chaos::UserTemplateFile file;
@@ -246,7 +248,7 @@ TEST_CASE("templates") {
     CHECK(text.find("VERIFY:\n  verify foo 0x100") != std::string::npos);
     CHECK(text.find("Foot no ROM") != std::string::npos);
     project.name = "exp-demo";
-    const auto experimental = store.render(chaos::builtin_experimental_id, project, {item}, {});
+    const auto experimental = store.render("lagoon-experimental", project, {item}, {});
     REQUIRE(experimental.ok());
     CHECK(experimental.value().find("MATCH_RESULT") != std::string::npos);
     CHECK(experimental.value().find("matchProvenance") != std::string::npos);
