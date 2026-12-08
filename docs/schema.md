@@ -3,6 +3,20 @@
 This CLI is schema-compatible with
 [Chaos Viewer `ADAPTING.md`](https://github.com/tangosdev/chaos-viewer/blob/master/ADAPTING.md).
 
+## Generating
+
+`lagoon generate --asm <dir>` reads every `functions.txt` and `data.txt` under
+that directory. A line is a hexadecimal address, a hexadecimal size, and a name.
+The module name is the directory that holds the list.
+
+When `<dir>` is named `asm`, the file is written to `data/lagoon-db.json` next
+to it. Otherwise it is written to `<dir>/lagoon-db.json`. `-o` chooses another
+path.
+
+Functions go in `functions` with `matched: false`. Data symbols go in `data`
+with `floor: "data"`, so they stay out of the match lists. `stats` counts
+functions. `dataSymbols` and `dataBytes` count the data list.
+
 ## `lagoon-db.json` (required)
 
 ```json

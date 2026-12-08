@@ -79,6 +79,7 @@ endif()
 add_library(chaos_core STATIC
     src/util.cpp
     src/schema.cpp
+    src/generate.cpp
     src/http.cpp
     src/discover.cpp
     src/load.cpp

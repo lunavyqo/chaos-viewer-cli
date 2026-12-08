@@ -90,6 +90,7 @@ lagoon --project sm64ds
 # TUI: p opens the projects hub; active project resumes on next launch
 
 # Non-interactive
+lagoon generate --asm path/to/asm
 lagoon stats --input path/to/lagoon-db.json
 lagoon list --input path/to/lagoon-db.json --priority nearly
 lagoon prompt --input path/to/lagoon-db.json --id 'module:0x02000000'

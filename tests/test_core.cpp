@@ -2,6 +2,7 @@
 #include "chaos/claims.hpp"
 #include "chaos/conventions.hpp"
 #include "chaos/discover.hpp"
+#include "chaos/generate.hpp"
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
 #include "chaos/projects.hpp"
@@ -285,4 +286,50 @@ TEST_CASE("templates and tool catalog") {
     const auto experimental_category = chaos::ToolCategory::Experimental;
     const auto experimental_tools = chaos::filtered_tool_indices(&experimental_category);
     CHECK_FALSE(experimental_tools.empty());
+}
+
+TEST_CASE("generate lagoon-db from function and data lists") {
+    TempDir dir;
+    const auto asm_dir = dir.path / "asm";
+    std::filesystem::create_directories(asm_dir / "SLUS");
+    std::filesystem::create_directories(asm_dir / "OPEN");
+    REQUIRE(chaos::write_text_file(asm_dir / "SLUS" / "functions.txt", "80010000 00000010 func_80010000\n80010010 00000008 entry_80010010\n").ok());
+    REQUIRE(chaos::write_text_file(asm_dir / "SLUS" / "data.txt", "80020000 00000008 str_80020000\n").ok());
+    REQUIRE(chaos::write_text_file(asm_dir / "OPEN" / "functions.txt", "80080000 0000000C func_80080000\n").ok());
+    const auto out = chaos::default_atlas_path(asm_dir);
+    CHECK(out.filename() == "lagoon-db.json");
+    CHECK(out.parent_path().filename() == "data");
+
+    chaos::GenerateOptions options;
+    options.asm_dir = asm_dir;
+    options.name = "persona-decomp";
+    options.github = "https://github.com/lunavyqo/persona-decomp";
+    options.generated_at = "2026-12-08 16:33";
+    auto generated = chaos::generate_lagoon_db(options);
+    REQUIRE(generated.ok());
+    CHECK(generated.value().functions == 3);
+    CHECK(generated.value().function_bytes == 0x10 + 0x08 + 0x0C);
+    CHECK(generated.value().data == 1);
+    CHECK(generated.value().data_bytes == 8);
+    CHECK(generated.value().modules == 2);
+
+    auto parsed = chaos::parse_lagoon_db_json(generated.value().json);
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().generated_at == "2026-12-08 16:33");
+    CHECK(parsed.value().project_name() == "persona-decomp");
+    REQUIRE(parsed.value().functions.size() == 3);
+    CHECK(parsed.value().functions[0].id == "OPEN:0x80080000");
+    CHECK(parsed.value().functions[1].id == "SLUS:0x80010000");
+    CHECK(parsed.value().functions[1].name == "func_80010000");
+    CHECK(parsed.value().functions[1].size == 16);
+    CHECK_FALSE(parsed.value().functions[1].matched);
+    REQUIRE(parsed.value().data.size() == 1);
+    CHECK(parsed.value().data[0].name == "str_80020000");
+    CHECK(parsed.value().data[0].floor == "data");
+    CHECK(parsed.value().stats.total_functions == 3);
+    CHECK(parsed.value().stats.module_count == 2);
+
+    REQUIRE(chaos::write_text_file(asm_dir / "OPEN" / "data.txt", "not a symbol\n").ok());
+    auto rejected = chaos::generate_lagoon_db(options);
+    CHECK_FALSE(rejected.ok());
 }

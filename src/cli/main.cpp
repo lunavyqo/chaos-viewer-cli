@@ -3,6 +3,7 @@
 #include "chaos/clipboard.hpp"
 #include "chaos/conventions.hpp"
 #include "chaos/cpp_migrate.hpp"
+#include "chaos/generate.hpp"
 #include "chaos/http.hpp"
 #include "chaos/langmode.hpp"
 #include "chaos/load.hpp"
@@ -197,6 +198,22 @@ int main(int argc, char** argv) {
     list->add_option("--priority", priority, "nearly | scaffolded | biggest | smallest | cpp-phase1");
     list->add_option("--limit", limit, "Maximum rows")->default_val(25);
 
+    auto* generate = app.add_subcommand("generate", "Build lagoon-db.json from functions.txt and data.txt");
+    std::string generate_asm;
+    std::string generate_out;
+    std::string generate_name;
+    std::string generate_github;
+    std::string generate_read_first;
+    std::string generate_rules;
+    std::string generate_verify;
+    generate->add_option("--asm", generate_asm, "Directory of disassembly lists")->required();
+    generate->add_option("-o,--out", generate_out, "Output path");
+    generate->add_option("--name", generate_name, "Project name");
+    generate->add_option("--github", generate_github, "Project URL");
+    generate->add_option("--read-first", generate_read_first, "project.readFirst");
+    generate->add_option("--rules", generate_rules, "project.rules");
+    generate->add_option("--verify", generate_verify, "project.verifyCommand");
+
     auto* prompt = app.add_subcommand("prompt", "Build a matching prompt for a function id");
     std::string prompt_id;
     std::string template_id;
@@ -338,6 +355,44 @@ int main(int argc, char** argv) {
         if (tui->parsed() || app.get_subcommands([](const CLI::App* sub) { return sub->parsed(); }).empty()) {
             return chaos::run_tui(ptr_if(input), ptr_if(repo), ptr_if(branch), ptr_if(project));
         }
+        if (generate->parsed()) {
+            chaos::GenerateOptions options;
+            options.asm_dir = chaos::path_from_utf8(generate_asm);
+            options.name = generate_name;
+            options.github = generate_github;
+            if (!generate_read_first.empty()) {
+                options.read_first = generate_read_first;
+            }
+            if (!generate_rules.empty()) {
+                options.rules = generate_rules;
+            }
+            if (!generate_verify.empty()) {
+                options.verify_command = generate_verify;
+            }
+            auto generated = chaos::generate_lagoon_db(options);
+            if (!generated) {
+                return fail(generated.message());
+            }
+            const auto out = generate_out.empty() ? chaos::default_atlas_path(options.asm_dir) : chaos::path_from_utf8(generate_out);
+            if (out.has_parent_path() && !out.parent_path().empty()) {
+                std::error_code error;
+                std::filesystem::create_directories(out.parent_path(), error);
+                if (error) {
+                    return fail("cannot create " + chaos::path_to_utf8(out.parent_path()));
+                }
+            }
+            auto written = chaos::write_text_file(out, generated.value().json);
+            if (!written) {
+                return fail(written.message());
+            }
+            fmt::print("functions:      {}\n", generated.value().functions);
+            fmt::print("function bytes: {}\n", generated.value().function_bytes);
+            fmt::print("data:           {}\n", generated.value().data);
+            fmt::print("data bytes:     {}\n", generated.value().data_bytes);
+            fmt::print("modules:        {}\n", generated.value().modules);
+            fmt::print("wrote {}\n", chaos::path_to_utf8(out));
+            return 0;
+        }
         auto atlas = resolve_atlas(project, input, repo, branch);
         if ((stats->parsed() || list->parsed() || prompt->parsed()) && !atlas) {
             return fail(atlas.message());
@@ -356,7 +411,12 @@ int main(int argc, char** argv) {
             fmt::print("bytes:           {} / {} ({}%)\n", db.stats.matched_bytes, db.stats.total_bytes,
                        chaos::format_pct(db.stats.matched_bytes, db.stats.total_bytes));
             fmt::print("modules:         {}\n", db.stats.module_count);
+            std::uint64_t data_bytes = 0;
+            for (const auto& symbol : db.data) {
+                data_bytes += symbol.size;
+            }
             fmt::print("functions array: {}\n", db.functions.size());
+            fmt::print("data:            {} ({} bytes)\n", db.data.size(), data_bytes);
             if (db.project && db.project->claims_api) {
                 fmt::print("claimsApi:       {}\n", *db.project->claims_api);
             } else {
