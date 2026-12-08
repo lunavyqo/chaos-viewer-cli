@@ -4,8 +4,7 @@ Literal inventory of the matching stack: Lagoon, the web viewer, **one generic
 decomp repo**, agents, and optional services. Not tied to a specific game.
 
 Companion: [`architecture.md`](architecture.md) is the short “how Lagoon fits.”
-This file is the warehouse. In the TUI, page **`5` Tools** shows the same
-instruments as **cards** (filter with `n`; ★ = present under `local_repo`).
+This file is the warehouse.
 
 Names like `match.py` / `bank.py` are **typical** instrument names used by
 Decomp repos that publish a Lagoon atlas. A given repo may implement a subset, rename
@@ -69,7 +68,7 @@ flowchart TB
 ```mermaid
 flowchart TB
   MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · projects · templates · claims"]
-  TUI["tui.cpp<br/>Setup · Overview · Priorities · Prompt · Claims · Tools"]
+  TUI["tui.cpp<br/>Setup · Overview · Priorities · Prompt · Claims"]
   LOAD["load.cpp<br/>atlas + detail chunks + prewarm"]
   DISC["discover.cpp<br/>GitHub path probes"]
   HTTP["http.cpp<br/>WinHTTP / libcurl gzip client"]

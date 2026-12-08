@@ -15,7 +15,6 @@
 #include "chaos/projects.hpp"
 #include "chaos/prompt.hpp"
 #include "chaos/templates.hpp"
-#include "chaos/tools.hpp"
 #include "chaos/util.hpp"
 
 #include <fmt/format.h>
@@ -41,10 +40,9 @@
 namespace chaos {
 namespace {
 
-enum class Screen { Setup, Overview, Priorities, Prompt, Claims, Tools };
+enum class Screen { Setup, Overview, Priorities, Prompt, Claims };
 enum class WorkMode { Match, CppMigrate };
 enum class MatchFilter { All, Unmatched, Matched };
-enum class ToolsFilter { All, Category };
 
 struct Key {
     enum class Code { Char, Up, Down, Left, Right, Enter, Esc, Backspace, Tab, BackTab, PageUp, PageDown, Home, End, None };
@@ -66,13 +64,12 @@ const char* screen_name(Screen screen) {
         return "Prompt";
     case Screen::Claims:
         return "Claims";
-    case Screen::Tools:
-        return "Tools";
     }
     return "Setup";
 }
 
-Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims, Screen::Tools};
+constexpr Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
+constexpr int loaded_screen_count = static_cast<int>(sizeof(loaded_screens) / sizeof(loaded_screens[0]));
 
 class Terminal {
 public:
@@ -357,7 +354,6 @@ struct App {
     std::size_t project_sel = 0;
     std::size_t list_sel = 0;
     std::size_t module_sel = 0;
-    std::size_t tool_sel = 0;
     std::size_t agent_sel = 0;
     std::size_t model_sel = 0;
     std::size_t batch_slot = 0;
@@ -369,8 +365,6 @@ struct App {
     ModuleSort module_sort = ModuleSort::OpenDesc;
     PriorityMode priority = PriorityMode::Nearly;
     CppMigrateSort cpp_sort = CppMigrateSort::Name;
-    ToolsFilter tools_filter = ToolsFilter::All;
-    ToolCategory tool_category = ToolCategory::Core;
     bool near_miss = true;
     bool ghidra = true;
     std::optional<std::string> quick;
@@ -993,12 +987,12 @@ void App::on_key(const Key& key) {
     }
     if (key.code == Key::Code::Tab || key.code == Key::Code::BackTab) {
         int index = 0;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < loaded_screen_count; ++i) {
             if (loaded_screens[i] == screen) {
                 index = i;
             }
         }
-        index = key.code == Key::Code::Tab ? (index + 1) % 5 : (index + 4) % 5;
+        index = key.code == Key::Code::Tab ? (index + 1) % loaded_screen_count : (index + loaded_screen_count - 1) % loaded_screen_count;
         screen = loaded_screens[index];
         if (screen == Screen::Prompt) {
             rebuild_prompt();
@@ -1029,11 +1023,6 @@ void App::on_key(const Key& key) {
     if (lower == '4') {
         screen = Screen::Claims;
         status = "Claims · " + claims_status;
-        return;
-    }
-    if (lower == '5') {
-        screen = Screen::Tools;
-        status = "Tools";
         return;
     }
     if (key.ch == '/') {
@@ -1131,7 +1120,7 @@ void App::on_key(const Key& key) {
     if (lower == 'r' && !key.shift && screen != Screen::Setup) {
         refresh_claims();
         rebuild();
-        status = screen == Screen::Tools ? "Tools" : "Claims refreshed · " + claims_status;
+        status = "Claims refreshed · " + claims_status;
         return;
     }
     if (screen == Screen::Claims && lower == 'i') {
@@ -1193,45 +1182,6 @@ void App::on_key(const Key& key) {
         }
         status = work == WorkMode::Match ? "Work mode match" : "Work mode C++ migrate";
         rebuild();
-        return;
-    }
-    if (screen == Screen::Tools && lower == 'n') {
-        if (tools_filter == ToolsFilter::All) {
-            tools_filter = ToolsFilter::Category;
-            tool_category = ToolCategory::Core;
-        } else {
-            const auto next = cycle_tool_category(tool_category);
-            if (tool_category == ToolCategory::Optional && next == ToolCategory::Core) {
-                tools_filter = ToolsFilter::All;
-            } else {
-                tool_category = next;
-            }
-        }
-        tool_sel = 0;
-        return;
-    }
-    if (screen == Screen::Tools && (lower == 'h' || key.code == Key::Code::Left || lower == 'l' || key.code == Key::Code::Right)) {
-        const int delta = (lower == 'h' || key.code == Key::Code::Left) ? -1 : 1;
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        if (!indices.empty()) {
-            const int next = static_cast<int>(tool_sel) + delta;
-            tool_sel = next < 0 ? indices.size() - 1 : static_cast<std::size_t>(next) % indices.size();
-        }
-        return;
-    }
-    if (screen == Screen::Tools && (key.code == Key::Code::PageUp || key.code == Key::Code::PageDown)) {
-        const int delta = key.code == Key::Code::PageUp ? -5 : 5;
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        if (!indices.empty()) {
-            int next = static_cast<int>(tool_sel) + delta;
-            if (next < 0) {
-                next = 0;
-            }
-            if (next >= static_cast<int>(indices.size())) {
-                next = static_cast<int>(indices.size()) - 1;
-            }
-            tool_sel = static_cast<std::size_t>(next);
-        }
         return;
     }
     if (screen == Screen::Overview && lower == 'm' && !key.shift) {

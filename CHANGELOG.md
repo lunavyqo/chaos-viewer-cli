@@ -20,11 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
   WinHTTP; other platforms use libcurl.
 
+### Removed
+
+- **Tools page.** The card catalog and `5` are gone. Pages are Overview,
+  Priorities, Prompt, and Claims.
+
 ### Fixed
 
 - **The TUI uses the Rust layout again.** A loaded atlas shows a stats header,
   a module column beside the functions for that module, and a detail pane under
-  both. Priorities, Prompt, Claims, Tools, and the projects hub use the same
+  both. Priorities, Prompt, Claims, and the projects hub use the same
   bordered header and footer. `c` copies a prompt only when the active batch
   has functions. Enter on Priorities returns to that function on Overview.
 

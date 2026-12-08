@@ -38,9 +38,6 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
-- **Tools page (`5`)**: card catalog of typical decomp instruments (what each
-  does / changes); ★ when found under project `local_repo`. Hex-Rays: live IDA
-  MCP on the launched agent **and** optional `hexrays_out/` dumps ([docs](docs/hexrays-mcp.md))
 - Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
 - **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
   `langmode_audit.py`) — Overview + Priorities both follow the mode
@@ -53,7 +50,8 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
   **multiple templates** (built-in `lagoon` = match + provenance /
   attempt tree; `lagoon-experimental` is an alias; **`lagoon-cpp-migrate`** =
   readable C++ remake per the decomp runbook; user TOML under
-  `~/.config/lagoon/templates`)
+  `~/.config/lagoon/templates`). Prompt `h` can attach Hex-Rays or Ghidra
+  dumps ([docs](docs/hexrays-mcp.md))
 - Optional **pluggable claims** coordination: any HTTP coordinator via
   `project.claimsApi` (sm64ds uses tangos.dev) + `CLAIMS.md` merge; TUI can
   **sign in / try-lock / renew / release** like the web viewer (`L` selected,

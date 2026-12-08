@@ -7,14 +7,11 @@
 #include "chaos/projects.hpp"
 #include "chaos/schema.hpp"
 #include "chaos/templates.hpp"
-#include "chaos/tools.hpp"
 #include "chaos/util.hpp"
 
 #include "temp_dir.hpp"
 
 #include <doctest/doctest.h>
-
-#include <unordered_set>
 
 TEST_CASE("github parse and source equivalence") {
     const auto parsed = chaos::parse_github("https://github.com/tangosdev/sm64ds-decomp");
@@ -217,7 +214,7 @@ TEST_CASE("lock ownership and module sort") {
     CHECK(chaos::contains_ignore_ascii_case("Arm9 Func", "arm9"));
 }
 
-TEST_CASE("templates and tool catalog") {
+TEST_CASE("templates") {
     TempDir dir;
     chaos::set_env_var("LAGOON_HOME", chaos::path_to_utf8(dir.path).c_str());
     auto store = chaos::TemplateStore::load();
@@ -274,15 +271,4 @@ TEST_CASE("templates and tool catalog") {
     CHECK(saved.provenance_reasoning == "medium");
     CHECK(saved.provenance_harness == "cursor-agent");
     chaos::unset_env_var("LAGOON_HOME");
-
-    CHECK(chaos::tool_cards().size() >= 10);
-    std::unordered_set<std::string> names;
-    for (const auto& card : chaos::tool_cards()) {
-        CHECK(names.insert(card.name).second);
-        CHECK(card.summary[0] != '\0');
-        CHECK(card.detect0 != nullptr);
-    }
-    const auto experimental_category = chaos::ToolCategory::Experimental;
-    const auto experimental_tools = chaos::filtered_tool_indices(&experimental_category);
-    CHECK_FALSE(experimental_tools.empty());
 }

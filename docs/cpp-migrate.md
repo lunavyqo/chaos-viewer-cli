@@ -72,15 +72,6 @@ lagoon prompt --id 'arm9:0x…' --template lagoon-cpp-migrate
 lagoon prompt --id '…' --template lagoon-cpp-migrate --cpp-phase phase1
 ```
 
-## Tools (Tools page)
-
-Detected under `local_repo` when present:
-
-- `langmode_audit.py` — Phase 1 list + ratchet
-- `gen_header.py` — header differential (later phases)
-- `eligible.py` — enrollment bracket
-- `header_cpp_sweep.py` / `affected_src.py` — safety before header retypes
-
 ## Definition of done (agent)
 
 Same as the runbook: verify **MATCH** under the project pin (sm64ds: **2004/b56**),

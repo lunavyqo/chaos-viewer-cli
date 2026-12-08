@@ -74,10 +74,10 @@ std::string App::frame(int rows, int cols) {
         canvas.row(header_inner.x, header_inner.y, header_inner.w, title, accent);
         if (db && screen != Screen::Setup && header_inner.h > 1) {
             canvas.row(header_inner.x, header_inner.y + 1, header_inner.w, "", paper);
-            const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims", "5 Tools"};
-            const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims, Screen::Tools};
+            const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims"};
+            const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
             int x = header_inner.x + 1;
-            for (int index = 0; index < 5; ++index) {
+            for (int index = 0; index < 4; ++index) {
                 const bool active = screen == pages_id[index];
                 const std::string label = active ? std::string("[") + pages[index] + "]" : std::string(" ") + pages[index] + " ";
                 const Tone tone = active ? Tone{Palette::bg, Palette::accent, true} : muted;
@@ -499,68 +499,6 @@ std::string App::frame(int rows, int cols) {
         for (int row = 0; row < inner.h; ++row) {
             canvas.row(inner.x, inner.y + row, inner.w, static_cast<std::size_t>(row) < lines.size() ? lines[static_cast<std::size_t>(row)] : std::string(), paper);
         }
-    } else if (!body.empty() && screen == Screen::Tools) {
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        const auto& cards = tool_cards();
-        const std::string filter = tools_filter == ToolsFilter::All ? "all" : tool_category_label(tool_category);
-        const Rect inner = canvas.box(body, " Tools  ·  " + filter + "  ·  n filter  ·  * in local_repo ", border_tone, paper);
-        if (!inner.empty()) {
-            const std::string repo_line = local_repo ? "local_repo: " + *local_repo : "local_repo: (not set — project hub r · cards still show catalog)";
-            canvas.row(inner.x, inner.y, inner.w, repo_line, muted);
-            if (indices.empty()) {
-                canvas.text(inner.x, inner.y + 1, "No tools in this filter.", muted, inner.w);
-            } else {
-                if (tool_sel >= indices.size()) {
-                    tool_sel = indices.size() - 1;
-                }
-                constexpr int card_h = 7;
-                const int rows_fit = std::max(1, (inner.h - 1) / card_h);
-                const int total_rows = static_cast<int>((indices.size() + 1) / 2);
-                int row_off = static_cast<int>(tool_sel / 2);
-                if (row_off > total_rows - rows_fit) {
-                    row_off = std::max(0, total_rows - rows_fit);
-                }
-                if (static_cast<int>(tool_sel / 2) < row_off) {
-                    row_off = static_cast<int>(tool_sel / 2);
-                }
-                const Rect grid{inner.x, inner.y + 1, inner.w, std::max(0, inner.h - 1)};
-                for (int row = 0; row < rows_fit; ++row) {
-                    for (int col = 0; col < 2; ++col) {
-                        const std::size_t visible_index = static_cast<std::size_t>((row_off + row) * 2 + col);
-                        if (visible_index >= indices.size()) {
-                            continue;
-                        }
-                        const auto& card = cards[indices[visible_index]];
-                        const bool selected = visible_index == tool_sel;
-                        std::optional<std::filesystem::path> repo_path;
-                        if (local_repo) {
-                            repo_path = path_from_utf8(*local_repo);
-                        }
-                        const bool present = repo_path && tool_present(*repo_path, card);
-                        const Tone frame = selected ? Tone{Palette::accent, Palette::bg, false} : present ? Tone{Palette::matched, Palette::bg, false} : border_tone;
-                        const int card_w = grid.w / 2;
-                        const Rect card_area{grid.x + col * card_w, grid.y + row * card_h, col == 0 ? card_w : grid.w - card_w, card_h};
-                        const std::string card_title = std::string(present ? " * " : "   ") + card.name + " · " + tool_category_label(card.category) + " ";
-                        const Rect card_inner = canvas.box(card_area, card_title, frame, Tone{Palette::text, Palette::panel, false});
-                        const Tone body_tone{selected ? Palette::text : Palette::text, Palette::panel, selected};
-                        canvas.row(card_inner.x, card_inner.y, card_inner.w, card.summary, body_tone);
-                        if (card_inner.h > 1) {
-                            canvas.row(card_inner.x, card_inner.y + 1, card_inner.w, std::string("changes: ") + card.changes, Tone{Palette::muted, Palette::panel, false});
-                        }
-                        if (card_inner.h > 2) {
-                            std::string found = card.detect0 != nullptr ? card.detect0 : "—";
-                            if (repo_path) {
-                                if (const auto path = tool_found_path(*repo_path, card)) {
-                                    found = path_to_utf8(*path);
-                                }
-                            }
-                            canvas.row(card_inner.x, card_inner.y + 2, card_inner.w, (present ? "present  " : "missing  ") + found,
-                                       Tone{present ? Palette::matched : Palette::muted, Palette::panel, false});
-                        }
-                    }
-                }
-            }
-        }
     } else if (!body.empty()) {
         canvas.text(body.x + 1, body.y + 1, db ? "No functions in this view" : "Load a project with p", muted, body.w - 2);
     }
@@ -588,7 +526,7 @@ std::string App::frame(int rows, int cols) {
         } else if (searching) {
             global = {{"type", "filter"}, {"enter", "apply"}, {"esc", "cancel search"}};
         } else {
-            global = {{"tab/1-5", "screens"}, {"p", "projects"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
+            global = {{"tab/1-4", "screens"}, {"p", "projects"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
             if (screen == Screen::Overview) {
                 context = {{"j/k", "fn"}, {"h/l", "mod"}, {"S-w", "mode"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
             } else if (screen == Screen::Priorities) {
@@ -597,8 +535,6 @@ std::string App::frame(int rows, int cols) {
                 context = {{"j/k", "scroll"}, {"a", "add note"}, {"t", "template"}, {"m", "model"}, {"d/h", "drafts"}, {"c", "copy"}, {"g", "launch"}, {"S-g", "agents"}};
             } else if (screen == Screen::Claims) {
                 context = {{"i/o", "sign in/out"}, {"L", "claim sel"}, {"A", "claim all"}, {"y/x", "renew/release"}, {"r", "refresh"}};
-            } else if (screen == Screen::Tools) {
-                context = {{"j/k", "cards"}, {"h/l", "column"}, {"n", "filter"}, {"r", "rescan"}};
             }
         }
         auto paint_hints = [&](int y, const std::vector<Hint>& hints) {
@@ -671,7 +607,7 @@ std::string App::frame(int rows, int cols) {
             "  ?           toggle this help",
             "  q           quit",
             "  tab / S-tab next / previous screen",
-            "  1 2 3 4 5   Overview · Priorities · Prompt · Claims · Tools",
+            "  1 2 3 4     Overview · Priorities · Prompt · Claims",
             "  p           projects hub",
             "  u           update the atlas",
             "  b           add/remove the selected function (max 16 per batch)",

@@ -92,7 +92,6 @@ add_library(chaos_core STATIC
     src/prompt_text.cpp
     src/cpp_migrate.cpp
     src/templates.cpp
-    src/tools.cpp
     src/launch.cpp
     src/clipboard.cpp
     src/modules.cpp
