@@ -89,6 +89,7 @@ struct ChaosDb {
     std::optional<ProjectConfig> project;
     Stats stats;
     std::vector<ChaosFunction> functions;
+    std::vector<ChaosFunction> data;
 
     [[nodiscard]] double match_pct_functions() const;
     [[nodiscard]] double match_pct_bytes() const;

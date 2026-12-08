@@ -319,6 +319,13 @@ Result<ChaosDb> parse_lagoon_db_json(std::string_view text) {
                 }
             }
         }
+        if (json.contains("data") && json.at("data").is_array()) {
+            for (const auto& item : json.at("data")) {
+                if (item.is_object()) {
+                    db.data.push_back(function_from_json(item));
+                }
+            }
+        }
         return db;
     } catch (const std::exception& error) {
         return Result<ChaosDb>::failure(std::string("parse lagoon-db.json: ") + error.what());
