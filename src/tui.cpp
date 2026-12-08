@@ -35,6 +35,8 @@
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <cerrno>
+#include <csignal>
 #endif
 
 namespace chaos {
@@ -45,7 +47,7 @@ enum class WorkMode { Match, CppMigrate };
 enum class MatchFilter { All, Unmatched, Matched };
 
 struct Key {
-    enum class Code { Char, Up, Down, Left, Right, Enter, Esc, Backspace, Tab, BackTab, PageUp, PageDown, Home, End, None };
+    enum class Code { Char, Up, Down, Left, Right, Enter, Esc, Backspace, Tab, BackTab, PageUp, PageDown, Home, End, Resize, None };
     Code code = Code::None;
     char ch = 0;
     bool shift = false;
@@ -98,8 +100,15 @@ private:
     DWORD output_mode_ = 0;
 #else
     termios original_{};
+    struct sigaction previous_winch_{};
 #endif
 };
+
+#ifndef _WIN32
+volatile std::sig_atomic_t window_resized = 0;
+
+void note_window_resized(int) { window_resized = 1; }
+#endif
 
 void Terminal::refresh_size() {
 #ifdef _WIN32
@@ -138,7 +147,8 @@ void Terminal::open() {
     SetConsoleMode(output_, output_mode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
     SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT);
     DWORD written = 0;
-    const char* enter = "\033[?1049h\033[?25l";
+    // 234 is #1c1c1c. OSC 11 paints the window padding, which SGR cannot reach.
+    const char* enter = "\033[?1049h\033[?25l\033]11;#1c1c1c\a";
     WriteFile(output_, enter, static_cast<DWORD>(std::char_traits<char>::length(enter)), &written, nullptr);
 #else
     if (!isatty(STDIN_FILENO) || tcgetattr(STDIN_FILENO, &original_) != 0) {
@@ -151,7 +161,12 @@ void Terminal::open() {
     if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) {
         return;
     }
-    std::cout << "\033[?1049h\033[?25l" << std::flush;
+    struct sigaction action{};
+    action.sa_handler = note_window_resized;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    sigaction(SIGWINCH, &action, &previous_winch_);
+    std::cout << "\033[?1049h\033[?25l\033]11;#1c1c1c\a" << std::flush;
 #endif
     ok_ = true;
     refresh_size();
@@ -163,12 +178,13 @@ void Terminal::close() {
     }
 #ifdef _WIN32
     DWORD written = 0;
-    const char* leave = "\033[0m\033[?25h\033[?1049l";
+    const char* leave = "\033[0m\033[?25h\033[?1049l\033]111\a";
     WriteFile(output_, leave, static_cast<DWORD>(std::char_traits<char>::length(leave)), &written, nullptr);
     SetConsoleMode(input_, input_mode_);
     SetConsoleMode(output_, output_mode_);
 #else
-    std::cout << "\033[0m\033[?25h\033[?1049l" << std::flush;
+    std::cout << "\033[0m\033[?25h\033[?1049l\033]111\a" << std::flush;
+    sigaction(SIGWINCH, &previous_winch_, nullptr);
     tcsetattr(STDIN_FILENO, TCSANOW, &original_);
 #endif
     ok_ = false;
@@ -187,9 +203,39 @@ Key Terminal::read_key() {
     Key key;
 #ifdef _WIN32
     while (true) {
+        const int previous_rows = rows_;
+        const int previous_cols = cols_;
+        const DWORD wait = WaitForSingleObject(input_, 50);
+        if (wait == WAIT_TIMEOUT) {
+            refresh_size();
+            if (rows_ != previous_rows || cols_ != previous_cols) {
+                key.code = Key::Code::Resize;
+                return key;
+            }
+            continue;
+        }
+        if (wait != WAIT_OBJECT_0) {
+            return key;
+        }
         INPUT_RECORD record{};
         DWORD read = 0;
         if (!ReadConsoleInputW(input_, &record, 1, &read) || read == 0) {
+            return key;
+        }
+        if (record.EventType == WINDOW_BUFFER_SIZE_EVENT) {
+            for (;;) {
+                DWORD pending = 0;
+                if (GetNumberOfConsoleInputEvents(input_, &pending) == FALSE || pending == 0) {
+                    break;
+                }
+                INPUT_RECORD next{};
+                DWORD got = 0;
+                if (PeekConsoleInputW(input_, &next, 1, &got) == FALSE || got == 0 || next.EventType != WINDOW_BUFFER_SIZE_EVENT) {
+                    break;
+                }
+                ReadConsoleInputW(input_, &next, 1, &got);
+            }
+            key.code = Key::Code::Resize;
             return key;
         }
         if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown) {
@@ -246,8 +292,17 @@ Key Terminal::read_key() {
         }
     }
 #else
+    if (window_resized != 0) {
+        window_resized = 0;
+        key.code = Key::Code::Resize;
+        return key;
+    }
     unsigned char ch = 0;
     if (read(STDIN_FILENO, &ch, 1) != 1) {
+        if (errno == EINTR || window_resized != 0) {
+            window_resized = 0;
+            key.code = Key::Code::Resize;
+        }
         return key;
     }
     if (ch == 3) {
@@ -1368,7 +1423,11 @@ int run_tui(const std::string* input, const std::string* repo, const std::string
     while (!app.quit) {
         terminal.refresh_size();
         terminal.present(app.frame(terminal.rows(), terminal.cols()));
-        app.on_key(terminal.read_key());
+        const Key key = terminal.read_key();
+        if (key.code == Key::Code::Resize) {
+            continue;
+        }
+        app.on_key(key);
     }
     return 0;
 }
