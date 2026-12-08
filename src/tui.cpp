@@ -1,5 +1,7 @@
 #include "chaos/tui.hpp"
 
+#include "tui_canvas.hpp"
+
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
@@ -134,6 +136,8 @@ void Terminal::open() {
     if (GetConsoleMode(input_, &input_mode_) == FALSE || GetConsoleMode(output_, &output_mode_) == FALSE) {
         return;
     }
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
     SetConsoleMode(output_, output_mode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
     SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT);
     DWORD written = 0;
@@ -315,16 +319,6 @@ Key Terminal::read_key() {
 #endif
 }
 
-std::string clip(std::string text, int width) {
-    if (width < 1) {
-        return {};
-    }
-    if (static_cast<int>(text.size()) > width) {
-        text.resize(static_cast<std::size_t>(width));
-    }
-    return text;
-}
-
 std::optional<std::filesystem::path> existing_dir(const char* env_key, const char* fallback) {
     if (const auto value = product_env(env_key)) {
         const auto path = path_from_utf8(trim_copy(*value));
@@ -389,9 +383,17 @@ struct App {
     std::unordered_set<std::string> phase1;
     std::vector<std::vector<std::string>> batches{{}};
     std::vector<std::string> visible;
+    std::vector<std::string> module_names;
+    std::vector<ModuleAgg> module_aggs;
+    std::string pinned_module;
+    std::optional<std::string> focus_id;
+    std::optional<AttemptLog> attempt_log;
+    bool attempt_log_loaded = false;
 
     void on_key(const Key& key);
     [[nodiscard]] std::string frame(int rows, int cols);
+    [[nodiscard]] std::string batch_summary() const;
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> batch_at(const std::string& id) const;
     void load_from_profile(const ProjectProfile& profile);
     void load_explicit(const std::string* input, const std::string* repo, const std::string* branch);
     void refresh_claims();
@@ -491,26 +493,61 @@ void App::rebuild() {
                 ++agg.matched;
             }
         }
+        if (work == WorkMode::Match) {
+            std::erase_if(modules, [&](const std::string& name) {
+                const auto& agg = aggs[name];
+                if (match_filter == MatchFilter::Unmatched) {
+                    return agg.total == 0 || agg.matched >= agg.total;
+                }
+                if (match_filter == MatchFilter::Matched) {
+                    return agg.matched == 0;
+                }
+                return agg.total == 0;
+            });
+        }
         std::vector<std::pair<std::string, ModuleAgg>> rows;
+        rows.reserve(modules.size());
         for (const auto& name : modules) {
             rows.emplace_back(name, aggs[name]);
         }
         sort_modules(modules, rows, module_sort);
-        std::optional<std::string> module;
-        if (module_sel > 0 && module_sel <= modules.size()) {
-            module = modules[module_sel - 1];
+        module_names = std::move(modules);
+        module_aggs.clear();
+        module_aggs.reserve(module_names.size());
+        for (const auto& name : module_names) {
+            module_aggs.push_back(aggs[name]);
         }
-        for (const auto& function : db->functions) {
-            if (module && function.module != *module) {
-                continue;
-            }
-            if (accept(function)) {
-                visible.push_back(function.id);
+        if (!pinned_module.empty()) {
+            const auto found = std::find(module_names.begin(), module_names.end(), pinned_module);
+            module_sel = found == module_names.end() ? 0 : static_cast<std::size_t>(found - module_names.begin());
+        }
+        if (module_sel >= module_names.size()) {
+            module_sel = 0;
+        }
+        if (!module_names.empty()) {
+            pinned_module = module_names[module_sel];
+            const auto& module = module_names[module_sel];
+            for (const auto& function : db->functions) {
+                if (function.module != module) {
+                    continue;
+                }
+                if (accept(function)) {
+                    visible.push_back(function.id);
+                }
             }
         }
     }
     if (!visible.empty() && list_sel >= visible.size()) {
         list_sel = visible.size() - 1;
+    }
+    if (focus_id && screen != Screen::Priorities) {
+        for (std::size_t index = 0; index < visible.size(); ++index) {
+            if (visible[index] == *focus_id) {
+                list_sel = index;
+                break;
+            }
+        }
+        focus_id.reset();
     }
 }
 
@@ -536,12 +573,10 @@ void App::rebuild_prompt() {
         }
         items.push_back(std::move(item));
     };
-    if (batch_slot < batches.size() && !batches[batch_slot].empty()) {
+    if (batch_slot < batches.size()) {
         for (const auto& id : batches[batch_slot]) {
             add(id);
         }
-    } else if (const auto* function = selected()) {
-        add(function->id);
     }
     const auto project = project_config();
     const auto rendered = templates.render(templates.default_id(), project, items, options());
@@ -577,6 +612,7 @@ void App::load_explicit(const std::string* input, const std::string* repo, const
     source = std::move(loaded.value().second);
     cache.reset();
     cache.emplace(details_base_from_source(*source));
+    attempt_log_loaded = false;
     refresh_claims();
     screen = Screen::Overview;
     status = "Overview · " + db->project_name();
@@ -619,6 +655,7 @@ void App::load_from_profile(const ProjectProfile& profile) {
     source = std::move(loaded.value().second);
     cache.reset();
     cache.emplace(details_base_from_source(*source));
+    attempt_log_loaded = false;
     refresh_claims();
     screen = Screen::Overview;
     status = "Loaded " + profile.id + " · " + db->project_name();
@@ -638,6 +675,7 @@ void App::move_list(int delta) {
     } else {
         list_sel = static_cast<std::size_t>(next);
     }
+    detail_scroll = 0;
 }
 
 void App::toggle_batch() {
@@ -1005,6 +1043,10 @@ void App::on_key(const Key& key) {
         return;
     }
     if (lower == 'c' && !key.shift) {
+        if (batch_slot >= batches.size() || batches[batch_slot].empty()) {
+            status = "Nothing to copy · active batch empty (press b to add · ,/. switch)";
+            return;
+        }
         rebuild_prompt();
         auto copied = copy_text(prompt_text);
         status = copied ? "Copied prompt" : copied.message();
@@ -1252,19 +1294,46 @@ void App::on_key(const Key& key) {
         return;
     }
     if (screen == Screen::Overview && (key.code == Key::Code::Left || (lower == 'h' && !key.shift))) {
-        module_sel = module_sel == 0 ? 0 : module_sel - 1;
+        if (module_sel > 0) {
+            --module_sel;
+            if (module_sel < module_names.size()) {
+                pinned_module = module_names[module_sel];
+            }
+            list_sel = 0;
+            list_scroll = 0;
+            detail_scroll = 0;
+        }
         rebuild();
         return;
     }
     if (screen == Screen::Overview && (key.code == Key::Code::Right || (lower == 'l' && !key.shift))) {
-        ++module_sel;
+        if (module_sel + 1 < module_names.size()) {
+            ++module_sel;
+            pinned_module = module_names[module_sel];
+            list_sel = 0;
+            list_scroll = 0;
+            detail_scroll = 0;
+        }
         rebuild();
         return;
     }
-    if (key.code == Key::Code::Enter) {
-        screen = Screen::Prompt;
-        rebuild_prompt();
-        status = "Prompt";
+    if (key.code == Key::Code::Enter && screen == Screen::Priorities) {
+        if (const auto* function = selected()) {
+            focus_id = function->id;
+            pinned_module = function->module;
+        }
+        screen = Screen::Overview;
+        detail_scroll = 0;
+        status = "Overview · from priorities";
+        rebuild();
+        return;
+    }
+    if (screen == Screen::Prompt && !searching && !quick_edit && !model_picker && (key.code == Key::Code::Up || lower == 'k')) {
+        prompt_scroll = std::max(0, prompt_scroll - 1);
+        return;
+    }
+    if (screen == Screen::Prompt && !searching && !quick_edit && !model_picker && (key.code == Key::Code::Down || lower == 'j')) {
+        ++prompt_scroll;
         return;
     }
     if (screen == Screen::Prompt && lower == 't') {
@@ -1311,138 +1380,7 @@ void App::on_key(const Key& key) {
     }
 }
 
-std::string App::frame(int rows, int cols) {
-    rebuild();
-    std::vector<std::string> lines;
-    const std::string project = db ? db->project_name() : "no atlas";
-    const std::string work_label = work == WorkMode::Match ? "MATCH" : "CPP";
-    lines.push_back(" lagoon  " + std::string(screen_name(screen)) + "  " + project + "  " + work_label + "  " + templates.default_id());
-    lines.push_back(std::string(static_cast<std::size_t>(std::max(cols, 1)), '-'));
-    if (help) {
-        lines.emplace_back("? help   q quit   p projects   1 overview  2 priorities  3 prompt  4 claims  5 tools");
-        lines.emplace_back("j/k move   enter prompt   / search   b batch   , . slots   + new slot   g launch   G agents");
-        lines.emplace_back("Prompt: a quick   d near-miss   h decompiler   m model   y reasoning   w harness   t template");
-        lines.emplace_back("Shift+w work mode   Shift+l claim   Shift+a claim batches   c copy   u update   r refresh");
-    } else if (agent_picker) {
-        for (std::size_t index = 0; index < agent_kind_count; ++index) {
-            lines.push_back((index == agent_sel ? "> " : "  ") + std::string(agent_label(agent_kinds[index])));
-        }
-    } else if (model_picker) {
-        const std::size_t start = model_sel > 4 ? model_sel - 4 : 0;
-        for (std::size_t index = start; index < provenance_model_count && index < start + 12; ++index) {
-            lines.push_back((index == model_sel ? "> " : "  ") + std::string(provenance_models[index].label) + "  " + provenance_models[index].slug);
-        }
-    } else if (screen == Screen::Setup) {
-        if (!projects.load_error.empty()) {
-            lines.push_back(projects.load_error);
-        } else if (projects.projects.empty()) {
-            lines.emplace_back("No saved projects.  lagoon projects add <id> --source <path|url>");
-        }
-        for (std::size_t index = 0; index < projects.projects.size(); ++index) {
-            const auto& profile = projects.projects[index];
-            const char* mark = projects.active_id && *projects.active_id == profile.id ? "*" : " ";
-            lines.push_back(std::string(index == project_sel ? ">" : " ") + mark + " " + profile.id + "  [" + convention_label(profile.convention) + "]  " +
-                            profile.source);
-        }
-        if (repo_edit) {
-            lines.push_back("local repo: " + edit);
-        }
-    } else if (screen == Screen::Prompt) {
-        std::vector<std::string> body;
-        std::size_t start = 0;
-        while (start <= prompt_text.size()) {
-            auto end = prompt_text.find('\n', start);
-            body.push_back(prompt_text.substr(start, end == std::string::npos ? std::string::npos : end - start));
-            if (end == std::string::npos) {
-                break;
-            }
-            start = end + 1;
-        }
-        if (prompt_scroll > static_cast<int>(body.size())) {
-            prompt_scroll = static_cast<int>(body.size());
-        }
-        for (std::size_t index = static_cast<std::size_t>(prompt_scroll); index < body.size(); ++index) {
-            lines.push_back(body[index]);
-        }
-    } else if (screen == Screen::Tools) {
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        const auto& cards = tool_cards();
-        lines.push_back(std::string("filter ") + (tools_filter == ToolsFilter::All ? "all" : tool_category_label(tool_category)));
-        if (tool_sel >= indices.size() && !indices.empty()) {
-            tool_sel = indices.size() - 1;
-        }
-        for (std::size_t index = 0; index < indices.size(); ++index) {
-            const auto& card = cards[indices[index]];
-            std::string present = "missing";
-            if (local_repo) {
-                present = tool_present(path_from_utf8(*local_repo), card) ? "present" : "missing";
-            }
-            lines.push_back(std::string(index == tool_sel ? "> " : "  ") + card.name + "  [" + tool_category_label(card.category) + "]  " + present + "  " +
-                            card.summary);
-        }
-    } else if (screen == Screen::Claims) {
-        lines.push_back(session ? "handle " + session->handle : "no session");
-        lines.push_back(claims_status);
-        lines.emplace_back("i sign in   o sign out   y renew   x release   Shift+l claim   Shift+a claim batches");
-        for (const auto& id : visible) {
-            const auto found = locked.find(id);
-            if (found != locked.end()) {
-                lines.push_back(id + "  " + found->second);
-            }
-        }
-    } else {
-        const std::size_t window = static_cast<std::size_t>(std::max(rows - 6, 1));
-        if (list_sel < static_cast<std::size_t>(std::max(list_scroll, 0))) {
-            list_scroll = static_cast<int>(list_sel);
-        }
-        if (list_sel >= static_cast<std::size_t>(list_scroll) + window) {
-            list_scroll = static_cast<int>(list_sel + 1 - window);
-        }
-        if (visible.empty()) {
-            lines.emplace_back(db ? "No functions in this view" : "Load a project with p");
-        }
-        for (std::size_t index = static_cast<std::size_t>(std::max(list_scroll, 0)); index < visible.size() && index < static_cast<std::size_t>(list_scroll) + window;
-             ++index) {
-            const auto* function = db->find_by_id(visible[index]);
-            if (function == nullptr) {
-                continue;
-            }
-            const auto lock = locked.find(function->id);
-            const char* flag = function->matched ? "M" : lock != locked.end() ? "L" : function->div ? "N" : "U";
-            lines.push_back(std::string(index == list_sel ? ">" : " ") + "[" + flag + "] " + function->name + "  " + function->module + "  0x" +
-                            format_hex_pad(function->addr, 8) + "  " + format_u64(function->size) + "B");
-        }
-        if (const auto* function = selected()) {
-            lines.push_back(function->id + "  " + (function->author ? *function->author : std::string("no author")));
-            if (function->match_provenance) {
-                lines.push_back(function->match_provenance->summary());
-            }
-            std::optional<std::filesystem::path> repo_path;
-            if (local_repo) {
-                repo_path = path_from_utf8(*local_repo);
-            }
-            const auto attempts = AttemptLog::load_from_local_repo(repo_path ? &*repo_path : nullptr);
-            for (const auto& line : attempts.format_tree_lines(function->id, 6)) {
-                lines.push_back(line);
-            }
-        }
-    }
-    const auto slot = batches[batch_slot];
-    lines.push_back("batch " + std::to_string(batch_slot + 1) + "/" + std::to_string(batches.size()) + "  " + std::to_string(slot.size()) + " fn  " + status);
-    lines.push_back("?/q  p projects  tab screens  j/k  enter  /  b  g  c");
-    std::ostringstream out;
-    out << "\033[2J\033[H\033[48;5;234m\033[38;5;252m";
-    int row = 0;
-    for (const auto& line : lines) {
-        if (row >= rows) {
-            break;
-        }
-        out << "\033[" << (row + 1) << ";1H" << clip(line, cols);
-        ++row;
-    }
-    out << "\033[0m";
-    return out.str();
-}
+#include "tui_frame.inc"
 
 }  // namespace
 

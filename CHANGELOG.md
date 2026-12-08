@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The TUI uses the Rust layout again.** A loaded atlas shows a stats header,
+  a module column beside the functions for that module, and a detail pane under
+  both. Priorities, Prompt, Claims, Tools, and the projects hub use the same
+  bordered header and footer. `c` copies a prompt only when the active batch
+  has functions. Enter on Priorities returns to that function on Overview.
+
 - **TUI on Windows refuses a non-console.** Piping `lagoon` or starting it
   with redirected stdin no longer spins. It exits with the same message as
   on Linux: the TUI needs an interactive terminal.
