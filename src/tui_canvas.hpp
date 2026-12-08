@@ -236,7 +236,9 @@ inline void append_utf8(std::string& out, char32_t cp) {
 inline std::string Canvas::ansi() const {
     std::string out;
     out.reserve(static_cast<std::size_t>(rows_ * cols_ * 8));
-    out += "\033[2J\033[H";
+    out += "\033[48;5;";
+    out += std::to_string(Palette::bg);
+    out += "m\033[2J\033[H";
     Tone previous{};
     bool styled = false;
     for (int y = 0; y < rows_; ++y) {
@@ -254,6 +256,9 @@ inline std::string Canvas::ansi() const {
                 out += "m";
                 previous = cell.tone;
                 styled = true;
+            }
+            if (y == rows_ - 1 && x == cols_ - 1) {
+                break;
             }
             append_utf8(out, cell.cp);
         }

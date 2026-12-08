@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The TUI follows the window size.** Resizing redraws immediately. The
+  screen clear and the window background use the same color, so the new area
+  is not the terminal's default background.
+
 - **The TUI uses the Rust layout again.** A loaded atlas shows a stats header,
   a module column beside the functions for that module, and a detail pane under
   both. Priorities, Prompt, Claims, and the projects hub use the same
