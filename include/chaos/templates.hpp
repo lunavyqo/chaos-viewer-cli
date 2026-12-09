@@ -50,7 +50,6 @@ inline constexpr std::string_view provenance_harness_presets[] = {"grok-build", 
 
 struct UserConfig {
     std::string default_template = builtin_template_id;
-    std::optional<std::string> active_project;
     std::optional<std::string> default_agent;
     std::optional<std::string> grok_bin;
     std::optional<std::string> codex_bin;

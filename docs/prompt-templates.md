@@ -129,17 +129,13 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 | **OpenCode** | `opencode` | `cd <repo> && opencode --auto --prompt "<bootstrap>"` (IDA MCP via `~/.config/opencode/opencode.json`) |
 | **Antigravity** | `agy` | `agy --add-dir <repo> --prompt-interactive "<bootstrap>"` |
 
-Set the **local decomp path** so tools run in the right tree:
+Run lagoon from the checkout so tools edit that tree. `LAGOON_LOCAL_REPO` overrides it.
 
-```bash
-lagoon projects local-repo <id> /path/to/your-decomp
-```
+Resolution order for the agent cwd:
 
-Resolution order for repo cwd + prompt preamble:
-
-1. Profile `local_repo` in `projects.toml`
-2. `grok_default_repo` in `config.toml` (shared fallback name)
-3. Heuristic from a **local** atlas path (not GitHub URLs)
+1. `LAGOON_LOCAL_REPO`
+2. The checkout that holds the local atlas (`data/` and `docs/` count as inside the checkout)
+3. `grok_default_repo` in `config.toml`
 
 Optional keys in `~/.config/lagoon/config.toml`:
 

@@ -6,7 +6,6 @@
 #include "chaos/langmode.hpp"
 #include "chaos/load.hpp"
 #include "chaos/prioritize.hpp"
-#include "chaos/projects.hpp"
 #include "chaos/prompt.hpp"
 #include "chaos/templates.hpp"
 #include "chaos/tui.hpp"
@@ -81,22 +80,6 @@ std::optional<std::filesystem::path> existing_dir(const char* env_key, const cha
     return std::nullopt;
 }
 
-std::optional<std::filesystem::path> default_local_repo() {
-    if (const auto value = chaos::product_env("LOCAL_REPO")) {
-        const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
-        std::error_code error;
-        if (std::filesystem::is_directory(path, error)) {
-            return path;
-        }
-    }
-    const auto cwd = chaos::path_from_utf8(".");
-    std::error_code error;
-    if (std::filesystem::is_regular_file(cwd / "nearmiss" / "db.jsonl", error) || std::filesystem::is_regular_file(cwd / "tools" / "match.py", error)) {
-        return cwd;
-    }
-    return std::nullopt;
-}
-
 void print_fn_line(const chaos::ChaosFunction& function, const std::unordered_map<std::string, std::string>& locked) {
     const char* flag = "U";
     if (function.matched) {
@@ -115,26 +98,38 @@ struct AtlasArgs {
     std::string branch;
 };
 
-chaos::Result<AtlasArgs> resolve_atlas(const std::string& project, const std::string& input, const std::string& repo, const std::string& branch) {
-    if (!project.empty()) {
-        const auto store = chaos::ProjectStore::load();
-        const auto* profile = store.get(project);
-        if (profile == nullptr) {
-            return chaos::Result<AtlasArgs>::failure("unknown project '" + project + "' (lagoon projects list)");
+std::optional<std::filesystem::path> local_checkout(const AtlasArgs& args) {
+    if (const auto value = chaos::product_env("LOCAL_REPO")) {
+        const auto path = chaos::path_from_utf8(chaos::trim_copy(*value));
+        std::error_code error;
+        if (std::filesystem::is_directory(path, error)) {
+            return path;
         }
-        AtlasArgs args;
-        const bool github = profile->source.find("github.com/") != std::string::npos && profile->source.find("raw.githubusercontent.com") == std::string::npos &&
-                            !chaos::ends_with(profile->source, ".json");
-        if (github) {
-            args.repo = profile->source;
-            args.branch = profile->branch.value_or(branch);
-        } else {
-            args.input = profile->source;
-        }
-        return args;
     }
-    return AtlasArgs{input, repo, branch};
+    if (!args.input.empty()) {
+        const auto source = chaos::DataSource::from_input(args.input);
+        if (source.kind == chaos::DataSourceKind::Path) {
+            return chaos::checkout_for_atlas(chaos::path_from_utf8(source.text));
+        }
+    }
+    if (const auto found = chaos::find_project_atlas()) {
+        return chaos::checkout_for_atlas(*found);
+    }
+    return std::filesystem::current_path();
 }
+
+AtlasArgs resolve_atlas(const std::string& input, const std::string& repo, const std::string& branch) {
+    if (!input.empty() || !repo.empty()) {
+        return AtlasArgs{input, repo, branch};
+    }
+    const auto found = chaos::find_project_atlas();
+    if (!found) {
+        return {};
+    }
+    return AtlasArgs{chaos::path_to_utf8(*found), "", branch};
+}
+
+bool atlas_missing(const AtlasArgs& args) { return args.input.empty() && args.repo.empty(); }
 
 chaos::Result<std::pair<chaos::ChaosDb, chaos::DataSource>> load_db(const chaos::HttpClient& client, const AtlasArgs& args) {
     chaos::LoadRequest request;
@@ -179,14 +174,9 @@ int main(int argc, char** argv) {
     std::string input;
     std::string repo;
     std::string branch;
-    std::string project;
-    if (const auto env = chaos::product_env("PROJECT")) {
-        project = *env;
-    }
     app.add_option("-i,--input", input, "Local path or raw URL to lagoon-db.json");
     app.add_option("--repo", repo, "GitHub repo URL to discover lagoon-db.json");
     app.add_option("--branch", branch, "Branch override for --repo discovery");
-    app.add_option("--project", project, "Saved project profile id")->envname("LAGOON_PROJECT");
 
     auto* tui = app.add_subcommand("tui", "Open the interactive TUI (default)");
     auto* stats = app.add_subcommand("stats", "Print match stats");
@@ -235,35 +225,6 @@ int main(int argc, char** argv) {
     std::string edit_id;
     templates_edit->add_option("id", edit_id, "Template id");
     templates->require_subcommand(1);
-
-    auto* projects = app.add_subcommand("projects", "Saved project profiles");
-    auto* projects_list = projects->add_subcommand("list", "List saved projects");
-    auto* projects_dir = projects->add_subcommand("dir", "Show projects.toml");
-    auto* projects_add = projects->add_subcommand("add", "Add or update a project");
-    std::string add_id;
-    std::string add_source;
-    std::string add_name;
-    std::string add_branch;
-    std::string add_local;
-    bool use_now = false;
-    projects_add->add_option("id", add_id, "Profile id")->required();
-    projects_add->add_option("--source", add_source, "Path, raw JSON URL, or GitHub repo URL")->required();
-    projects_add->add_option("--name", add_name, "Display name");
-    projects_add->add_option("--branch", add_branch, "Branch for GitHub discovery");
-    projects_add->add_option("--local-repo", add_local, "Local decomp checkout");
-    projects_add->add_flag("--use", use_now, "Mark as the active project");
-    auto* projects_remove = projects->add_subcommand("remove", "Remove a saved project");
-    std::string remove_id;
-    projects_remove->add_option("id", remove_id, "Profile id")->required();
-    auto* projects_use = projects->add_subcommand("use", "Set the active project");
-    std::string use_id;
-    projects_use->add_option("id", use_id, "Profile id")->required();
-    auto* projects_local = projects->add_subcommand("local-repo", "Set or clear the local decomp path");
-    std::string local_id;
-    std::string local_path;
-    projects_local->add_option("id", local_id, "Profile id")->required();
-    projects_local->add_option("path", local_path, "Path, or - to clear");
-    projects->require_subcommand(1);
 
     auto* claims = app.add_subcommand("claims", "Talk to the project claims coordinator");
     auto* claims_list = claims->add_subcommand("list", "List active locks");
@@ -327,15 +288,16 @@ int main(int argc, char** argv) {
             return fail(http.message());
         }
         const auto client = std::move(http.value());
-        if (tui->parsed() || app.get_subcommands([](const CLI::App* sub) { return sub->parsed(); }).empty()) {
-            return chaos::run_tui(ptr_if(input), ptr_if(repo), ptr_if(branch), ptr_if(project));
+        const auto atlas = resolve_atlas(input, repo, branch);
+        const bool opening_tui = tui->parsed() || app.get_subcommands([](const CLI::App* sub) { return sub->parsed(); }).empty();
+        if (atlas_missing(atlas) && (opening_tui || stats->parsed() || list->parsed() || prompt->parsed())) {
+            return fail(chaos::missing_atlas_message);
         }
-        auto atlas = resolve_atlas(project, input, repo, branch);
-        if ((stats->parsed() || list->parsed() || prompt->parsed()) && !atlas) {
-            return fail(atlas.message());
+        if (opening_tui) {
+            return chaos::run_tui(atlas.input.empty() ? nullptr : &atlas.input, atlas.repo.empty() ? nullptr : &atlas.repo, ptr_if(branch));
         }
         if (stats->parsed()) {
-            auto loaded = load_db(client, atlas.value());
+            auto loaded = load_db(client, atlas);
             if (!loaded) {
                 return fail(loaded.message());
             }
@@ -360,7 +322,7 @@ int main(int argc, char** argv) {
             if (limit < 0) {
                 return fail("--limit must be zero or positive");
             }
-            auto loaded = load_db(client, atlas.value());
+            auto loaded = load_db(client, atlas);
             if (!loaded) {
                 return fail(loaded.message());
             }
@@ -376,10 +338,7 @@ int main(int argc, char** argv) {
             const std::string mode = chaos::ascii_lower(priority);
             std::vector<const chaos::ChaosFunction*> rows;
             if (mode == "cpp-phase1" || mode == "phase1" || mode == "layout-free" || mode == "cpp1" || mode == "sdk" || mode == "cpp-migrate") {
-                auto repo_path = default_local_repo();
-                if (!repo_path) {
-                    return fail("cpp-phase1 / layout-free needs a local decomp (LAGOON_LOCAL_REPO or cwd with tools/langmode_audit.py)");
-                }
+                auto repo_path = local_checkout(atlas);
                 auto symbols = chaos::phase1_symbol_set(*repo_path);
                 if (!symbols) {
                     return fail(symbols.message());
@@ -409,7 +368,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (prompt->parsed()) {
-            auto loaded = load_db(client, atlas.value());
+            auto loaded = load_db(client, atlas);
             if (!loaded) {
                 return fail(loaded.message());
             }
@@ -442,7 +401,7 @@ int main(int argc, char** argv) {
             } else {
                 opts.hexrays_dir = existing_dir("HEXRAYS_DIR", "hexrays_out");
             }
-            opts.local_repo = default_local_repo();
+            opts.local_repo = local_checkout(atlas);
             opts.provenance_model = store.provenance_model();
             opts.provenance_reasoning = store.provenance_reasoning();
             opts.provenance_harness = store.provenance_harness();
@@ -549,113 +508,8 @@ int main(int argc, char** argv) {
                 return 0;
             }
         }
-        if (projects->parsed()) {
-            auto store = chaos::ProjectStore::load();
-            if (!store.load_error.empty()) {
-                return fail(store.load_error);
-            }
-            if (projects_list->parsed()) {
-                fmt::print("file: {}\n", chaos::path_to_utf8(store.path));
-                fmt::print("active: {}\n\n", store.active_id.value_or("(none)"));
-                if (store.projects.empty()) {
-                    fmt::print("(no saved projects)\n");
-                    fmt::print("Add with: lagoon projects add <id> --source <path|url|github>\n");
-                    return 0;
-                }
-                for (const auto& profile : store.projects) {
-                    const char* mark = store.active_id && *store.active_id == profile.id ? "*" : " ";
-                    fmt::print("{} {:<16}  {}\n", mark, profile.id, profile.source);
-                    if (profile.name != profile.id) {
-                        fmt::print("    name: {}\n", profile.name);
-                    }
-                    fmt::print("    local_repo: {}\n", profile.local_repo.value_or("(unset)"));
-                }
-                return 0;
-            }
-            if (projects_dir->parsed()) {
-                fmt::print("{}\n", chaos::path_to_utf8(store.path));
-                return 0;
-            }
-            if (projects_add->parsed()) {
-                chaos::ProjectProfile profile;
-                profile.id = add_id;
-                profile.name = add_name.empty() ? add_id : add_name;
-                profile.source = add_source;
-                if (!add_branch.empty()) {
-                    profile.branch = add_branch;
-                }
-                if (const auto* previous = store.get(add_id)) {
-                    profile.local_repo = previous->local_repo;
-                    profile.atlas_url = previous->atlas_url;
-                }
-                if (!add_local.empty()) {
-                    profile.local_repo = add_local;
-                }
-                auto saved = store.upsert(profile);
-                if (!saved) {
-                    return fail(saved.message());
-                }
-                if (use_now) {
-                    auto active = store.set_active(&profile.id);
-                    if (!active) {
-                        return fail(active.message());
-                    }
-                    fmt::print("active → {}\n", profile.id);
-                }
-                fmt::print("saved {} → {}\n", profile.id, chaos::path_to_utf8(store.path));
-                return 0;
-            }
-            if (projects_remove->parsed()) {
-                auto removed = store.remove(remove_id);
-                if (!removed) {
-                    return fail(removed.message());
-                }
-                if (!removed.value()) {
-                    return fail("unknown project '" + remove_id + "'");
-                }
-                fmt::print("removed {}\n", remove_id);
-                return 0;
-            }
-            if (projects_use->parsed()) {
-                auto active = store.set_active(&use_id);
-                if (!active) {
-                    return fail(active.message());
-                }
-                fmt::print("active_project = {}\n", use_id);
-                return 0;
-            }
-            if (projects_local->parsed()) {
-                const auto* existing = store.get(local_id);
-                if (existing == nullptr) {
-                    return fail("unknown project '" + local_id + "'");
-                }
-                auto profile = *existing;
-                const auto trimmed = chaos::trim_copy(local_path);
-                if (trimmed.empty() || trimmed == "-") {
-                    profile.local_repo.reset();
-                    auto saved = store.upsert(profile);
-                    if (!saved) {
-                        return fail(saved.message());
-                    }
-                    fmt::print("{} local_repo cleared\n", local_id);
-                    return 0;
-                }
-                const auto expanded = chaos::expand_user_path(trimmed);
-                std::error_code error;
-                if (!std::filesystem::is_directory(expanded, error)) {
-                    return fail("not a directory: " + trimmed + " (expanded: " + chaos::path_to_utf8(expanded) + ")");
-                }
-                profile.local_repo = chaos::path_to_utf8(expanded);
-                auto saved = store.upsert(profile);
-                if (!saved) {
-                    return fail(saved.message());
-                }
-                fmt::print("{} local_repo → {}\n", local_id, *profile.local_repo);
-                return 0;
-            }
-        }
         if (claims->parsed()) {
-            AtlasArgs args = atlas ? atlas.value() : AtlasArgs{};
+            const AtlasArgs& args = atlas;
             if (claims_list->parsed()) {
                 std::string api;
                 if (auto resolved = resolve_claims_api(client, args, list_api)) {

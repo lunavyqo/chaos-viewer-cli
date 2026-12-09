@@ -3,7 +3,6 @@
 #include "chaos/discover.hpp"
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
-#include "chaos/projects.hpp"
 #include "chaos/schema.hpp"
 #include "chaos/templates.hpp"
 #include "chaos/util.hpp"
@@ -67,53 +66,39 @@ TEST_CASE("provenance json roundtrip") {
     CHECK(human_decoded.value().by == "ada");
 }
 
-TEST_CASE("project profiles roundtrip") {
+TEST_CASE("local atlas lives with the checkout") {
     TempDir dir;
-    auto store = chaos::ProjectStore::load_from_home(dir.path);
-    chaos::ProjectProfile profile;
-    profile.id = "demo";
-    profile.name = "Demo";
-    profile.source = "https://github.com/you/demo";
-    REQUIRE(store.upsert(profile).ok());
-    REQUIRE(store.set_active(&profile.id).ok());
-    auto loaded = chaos::ProjectStore::load_from_home(dir.path);
-    CHECK(loaded.active_id == "demo");
-    REQUIRE(loaded.projects.size() == 1);
-    CHECK(loaded.projects[0].source == "https://github.com/you/demo");
+    REQUIRE(std::filesystem::create_directories(dir.path / "data"));
+    REQUIRE(chaos::write_text_file(dir.path / "data" / "lagoon-db.json", "{}\n").ok());
+    const auto nested = chaos::find_local_atlas(dir.path);
+    REQUIRE(nested.has_value());
+    CHECK(std::filesystem::weakly_canonical(*nested) == std::filesystem::weakly_canonical(dir.path / "data" / "lagoon-db.json"));
+    CHECK(std::filesystem::weakly_canonical(chaos::checkout_for_atlas(*nested)) == std::filesystem::weakly_canonical(dir.path));
 
-    const auto legacy = dir.path / "projects.toml";
-    REQUIRE(chaos::write_text_file(legacy, "[[projects]]\nid = \"legacy\"\nname = \"Legacy\"\nsource = \"https://github.com/you/legacy\"\nconvention = \"experimental\"\n").ok());
-    auto missing = chaos::ProjectStore::load_from_home(dir.path);
-    REQUIRE(missing.projects.size() == 1);
-    CHECK(missing.projects[0].id == "legacy");
-    CHECK_FALSE(missing.projects[0].local_repo.has_value());
-    missing.projects[0].local_repo = "/tmp/my-decomp";
-    REQUIRE(missing.save().ok());
-    auto again = chaos::ProjectStore::load_from_home(dir.path);
-    CHECK(again.projects[0].local_repo == "/tmp/my-decomp");
-    const auto saved = chaos::read_text_file(legacy);
-    REQUIRE(saved.ok());
-    CHECK(saved.value().find("convention") == std::string::npos);
-    CHECK(chaos::ProjectStore::suggest_id("https://github.com/you/sm64ds-decomp") == "sm64ds-decomp");
-    CHECK(chaos::ProjectStore::suggest_id("https://raw.githubusercontent.com/you/electroplankton-decomp/lagoon-data/lagoon-db.json") == "electroplankton-decomp");
-    CHECK_FALSE(chaos::sanitize_project_id("bad id").ok());
-}
+    TempDir docs;
+    REQUIRE(std::filesystem::create_directories(docs.path / "docs"));
+    REQUIRE(chaos::write_text_file(docs.path / "docs" / "lagoon-db.json", "{}\n").ok());
+    const auto documented = chaos::find_local_atlas(docs.path);
+    REQUIRE(documented.has_value());
+    CHECK(std::filesystem::weakly_canonical(chaos::checkout_for_atlas(*documented)) == std::filesystem::weakly_canonical(docs.path));
 
-TEST_CASE("corrupt projects file is kept") {
-    TempDir dir;
-    const auto path = dir.path / "projects.toml";
-    const std::string original = "this is not toml [[[";
-    REQUIRE(chaos::write_text_file(path, original).ok());
-    auto store = chaos::ProjectStore::load_from_home(dir.path);
-    CHECK_FALSE(store.load_error.empty());
-    chaos::ProjectProfile profile;
-    profile.id = "intruder";
-    profile.name = "Intruder";
-    profile.source = "https://github.com/you/intruder";
-    CHECK_FALSE(store.upsert(profile).ok());
-    auto body = chaos::read_text_file(path);
-    REQUIRE(body.ok());
-    CHECK(body.value() == original);
+    TempDir flat;
+    REQUIRE(chaos::write_text_file(flat.path / "lagoon-db.json", "{}\n").ok());
+    const auto root = chaos::find_local_atlas(flat.path);
+    REQUIRE(root.has_value());
+    CHECK(std::filesystem::weakly_canonical(chaos::checkout_for_atlas(*root)) == std::filesystem::weakly_canonical(flat.path));
+
+    TempDir empty;
+    CHECK_FALSE(chaos::find_local_atlas(empty.path).has_value());
+
+    TempDir project;
+    REQUIRE(std::filesystem::create_directories(project.path / "tools" / "bin"));
+    REQUIRE(std::filesystem::create_directories(project.path / "data"));
+    REQUIRE(chaos::write_text_file(project.path / "data" / "lagoon-db.json", "{}\n").ok());
+    const auto from_bin = chaos::find_local_atlas_above(project.path / "tools" / "bin");
+    REQUIRE(from_bin.has_value());
+    CHECK(std::filesystem::weakly_canonical(*from_bin) == std::filesystem::weakly_canonical(project.path / "data" / "lagoon-db.json"));
+    CHECK(std::filesystem::weakly_canonical(chaos::checkout_for_atlas(*from_bin)) == std::filesystem::weakly_canonical(project.path));
 }
 
 #ifdef _WIN32

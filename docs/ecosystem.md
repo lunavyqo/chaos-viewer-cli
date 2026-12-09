@@ -67,13 +67,12 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · projects · templates · claims"]
-  TUI["tui.cpp<br/>Setup · Overview · Priorities · Prompt · Claims"]
+  MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · templates · claims"]
+  TUI["tui.cpp<br/>Overview · Priorities · Prompt · Claims"]
   LOAD["load.cpp<br/>atlas + detail chunks + prewarm"]
   DISC["discover.cpp<br/>GitHub path probes"]
   HTTP["http.cpp<br/>WinHTTP / libcurl gzip client"]
   SCHEMA["schema.cpp<br/>ChaosDb · ChaosFunction · ProjectConfig · MatchProvenance"]
-  PROJ["projects.cpp<br/>projects.toml profiles"]
   PRIO["prioritize.cpp<br/>nearly · scaffolded · biggest · smallest"]
   PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin MATCH_RESULT body"]
   TPL["templates.cpp<br/>config.toml · user TOML · model picker list"]
@@ -84,13 +83,11 @@ flowchart TB
   MAIN --> TUI
   MAIN --> LOAD
   MAIN --> PROMPT
-  MAIN --> PROJ
   MAIN --> TPL
   MAIN --> CLAIMS
   TUI --> LOAD
   TUI --> PROMPT
   TUI --> TPL
-  TUI --> PROJ
   TUI --> CLAIMS
   TUI --> LAUNCH
   TUI --> PRIO
@@ -108,7 +105,6 @@ flowchart TB
 | Path | Written by | Contents |
 |------|------------|----------|
 | `config.toml` | templates / TUI | default_template, default_agent, agent bins/args, **provenance_model / reasoning / harness** |
-| `projects.toml` | projects | profiles: source, local_repo, active |
 | `templates/*.toml` | user / Prompt `n` | custom prompt templates |
 | `last-agent-run.command` | grok_launch | last launch helper script |
 
@@ -117,7 +113,7 @@ flowchart TB
 | Var | Effect |
 |-----|--------|
 | `LAGOON_HOME` | config root |
-| `LAGOON_PROJECT` | active project id |
+| `LAGOON_LOCAL_REPO` | checkout override |
 | `LAGOON_CLAIMS_*` | claims session / handle |
 | `LAGOON_GHIDRA_DIR` | force ghidra dump path |
 | `VISUAL` / `EDITOR` | template edit |
@@ -126,12 +122,11 @@ flowchart TB
 
 | Screen | State changers |
 |--------|----------------|
-| Setup | source, project list, local_repo `r`, save/delete |
 | Overview | nav, filter `m`, sort `s`, search `/`, batch `b`, mass-batcher `,`/`.` |
 | Priorities | mode `n`, batch, jump, mass-batcher |
 | Prompt | template `t`/`n`/`e`, drafts `d`/`h`, model `m`, reasoning `y`, harness `w`, copy `c`, agent `g` |
 | Claims | refresh `r` |
-| Global | pages 1–4, projects `p`, update atlas `u`, help `?` |
+| Global | pages 1–4, update atlas `u`, help `?` |
 
 ---
 
@@ -161,7 +156,7 @@ Older template ids `lagoon-experimental` and `chaos-viewer` select that same bod
 
 ## 3. Generic decomp repo — layout
 
-One checkout = one game. Lagoon points at it via project **`local_repo`**.
+One checkout = one game. Run lagoon in that checkout.
 
 ```text
 decomp-repo/
@@ -342,7 +337,7 @@ flowchart LR
   end
 
   subgraph for_agents["To launch agents well"]
-    LOCAL["projects.toml local_repo"]
+    LOCAL["checkout that holds lagoon-db.json"]
     CFG["lagoon-style project text<br/>in atlas project block or config"]
   end
 
@@ -370,7 +365,7 @@ flowchart LR
 | Lagoon feature | Decomp side |
 |---------------|-------------|
 | Load atlas | `lagoon-db.json` (+ details) anywhere HTTP or path |
-| Project profile | `source` + optional `local_repo` |
+| Checkout | directory you launched from, or `LAGOON_LOCAL_REPO` |
 | Prompt verify lines | `project.verifyCommand` / rules in atlas or config |
 | Drafts `d` | detail `draft` or NONMATCHING C surfaced in details |
 | Ghidra `h` | `local_repo/ghidra_out` or `LAGOON_GHIDRA_DIR` |
@@ -514,7 +509,7 @@ flowchart LR
 
 - [ ] Published `lagoon-db.json` (+ details)
 - [ ] `lagoon` TUI browse / batch / prompt
-- [ ] `local_repo` set for agent cwd
+- [ ] run `lagoon` in the checkout so agents use that tree
 - [ ] Verify tool (`match.py` or equivalent)
 - [ ] Agent (any harness)
 - [ ] `src/` edits
@@ -542,7 +537,7 @@ flowchart LR
 
 ### Lagoon-only setup (once)
 
-- [ ] `projects.toml` profile
+- [ ] launch from the checkout that holds `lagoon-db.json`
 - [ ] default template / agent bins
 - [ ] claims env if used
 

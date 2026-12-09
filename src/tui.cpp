@@ -11,7 +11,6 @@
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
 #include "chaos/prioritize.hpp"
-#include "chaos/projects.hpp"
 #include "chaos/prompt.hpp"
 #include "chaos/templates.hpp"
 #include "chaos/util.hpp"
@@ -41,7 +40,7 @@
 namespace chaos {
 namespace {
 
-enum class Screen { Setup, Overview, Priorities, Prompt, Claims };
+enum class Screen { Overview, Priorities, Prompt, Claims };
 enum class WorkMode { Match, CppMigrate };
 enum class MatchFilter { All, Unmatched, Matched };
 
@@ -55,8 +54,6 @@ struct Key {
 
 const char* screen_name(Screen screen) {
     switch (screen) {
-    case Screen::Setup:
-        return "Setup";
     case Screen::Overview:
         return "Overview";
     case Screen::Priorities:
@@ -66,7 +63,7 @@ const char* screen_name(Screen screen) {
     case Screen::Claims:
         return "Claims";
     }
-    return "Setup";
+    return "Overview";
 }
 
 constexpr Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
@@ -458,24 +455,18 @@ std::optional<std::filesystem::path> existing_dir(const char* env_key, const cha
 
 struct App {
     HttpClient client;
-    ProjectStore projects = ProjectStore::load();
     TemplateStore templates = TemplateStore::load();
-    Screen screen = Screen::Setup;
+    Screen screen = Screen::Overview;
     bool quit = false;
     bool help = false;
-    bool setup_focus_list = true;
     bool searching = false;
     bool quick_edit = false;
-    bool repo_edit = false;
-    bool delete_confirm = false;
     bool agent_picker = false;
     bool model_picker = false;
-    std::string status = "Project list · j/k enter · r local path · Shift+s save · d";
+    std::string status = "Overview";
     std::string search;
-    std::string edit;
     std::string prompt_text;
     std::string claims_status = "no session";
-    std::size_t project_sel = 0;
     std::size_t list_sel = 0;
     std::size_t module_sel = 0;
     std::size_t agent_sel = 0;
@@ -512,8 +503,8 @@ struct App {
     [[nodiscard]] std::string frame(int rows, int cols);
     [[nodiscard]] std::string batch_summary() const;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> batch_at(const std::string& id) const;
-    void load_from_profile(const ProjectProfile& profile);
-    void load_explicit(const std::string* input, const std::string* repo, const std::string* branch);
+    [[nodiscard]] bool load_explicit(const std::string* input, const std::string* repo, const std::string* branch);
+    void bind_checkout();
     void refresh_claims();
     void rebuild();
     void rebuild_prompt();
@@ -716,7 +707,24 @@ void App::refresh_claims() {
     }
 }
 
-void App::load_explicit(const std::string* input, const std::string* repo, const std::string* branch) {
+void App::bind_checkout() {
+    if (const auto value = product_env("LOCAL_REPO")) {
+        const auto path = path_from_utf8(trim_copy(*value));
+        std::error_code error;
+        if (std::filesystem::is_directory(path, error)) {
+            local_repo = path_to_utf8(path);
+            return;
+        }
+    }
+    if (source && source->kind == DataSourceKind::Path) {
+        local_repo = path_to_utf8(checkout_for_atlas(path_from_utf8(source->text)));
+        return;
+    }
+    std::error_code error;
+    local_repo = path_to_utf8(std::filesystem::current_path(error));
+}
+
+bool App::load_explicit(const std::string* input, const std::string* repo, const std::string* branch) {
     LoadRequest request;
     request.input = input;
     request.repo = repo;
@@ -724,60 +732,19 @@ void App::load_explicit(const std::string* input, const std::string* repo, const
     auto loaded = load_lagoon_db(client, request);
     if (!loaded) {
         status = loaded.message();
-        return;
+        return false;
     }
     db = std::move(loaded.value().first);
     source = std::move(loaded.value().second);
     cache.reset();
     cache.emplace(details_base_from_source(*source));
     attempt_log_loaded = false;
+    bind_checkout();
     refresh_claims();
     screen = Screen::Overview;
     status = "Overview · " + db->project_name();
     rebuild();
-}
-
-void App::load_from_profile(const ProjectProfile& profile) {
-    local_repo = profile.local_repo;
-    std::string input;
-    std::string repo;
-    const bool github = profile.source.find("github.com/") != std::string::npos && profile.source.find("raw.githubusercontent.com") == std::string::npos &&
-                        !ends_with(profile.source, ".json");
-    const std::string* input_ptr = nullptr;
-    const std::string* repo_ptr = nullptr;
-    const std::string* branch_ptr = profile.branch ? &*profile.branch : nullptr;
-    if (github) {
-        repo = profile.source;
-        repo_ptr = &repo;
-    } else {
-        input = profile.source;
-        input_ptr = &input;
-    }
-    std::string preferred;
-    const std::string* preferred_ptr = nullptr;
-    if (profile.atlas_url) {
-        preferred = *profile.atlas_url;
-        preferred_ptr = &preferred;
-    }
-    LoadRequest request;
-    request.input = input_ptr;
-    request.repo = repo_ptr;
-    request.branch = branch_ptr;
-    request.preferred_atlas_url = preferred_ptr;
-    auto loaded = load_lagoon_db(client, request);
-    if (!loaded) {
-        status = loaded.message();
-        return;
-    }
-    db = std::move(loaded.value().first);
-    source = std::move(loaded.value().second);
-    cache.reset();
-    cache.emplace(details_base_from_source(*source));
-    attempt_log_loaded = false;
-    refresh_claims();
-    screen = Screen::Overview;
-    status = "Loaded " + profile.id + " · " + db->project_name();
-    rebuild();
+    return true;
 }
 
 void App::move_list(int delta) {
@@ -995,102 +962,12 @@ void App::on_key(const Key& key) {
         });
         return;
     }
-    if (repo_edit) {
-        edit_key(edit, repo_edit, [&] {
-            if (project_sel < projects.projects.size()) {
-                auto profile = projects.projects[project_sel];
-                if (trim_copy(edit).empty() || trim_copy(edit) == "-") {
-                    profile.local_repo.reset();
-                } else {
-                    const auto path = expand_user_path(edit);
-                    std::error_code error;
-                    if (!std::filesystem::is_directory(path, error)) {
-                        status = "Not a directory: " + edit;
-                        return;
-                    }
-                    profile.local_repo = path_to_utf8(path);
-                    local_repo = profile.local_repo;
-                }
-                if (projects.upsert(profile)) {
-                    status = profile.local_repo ? "local_repo " + *profile.local_repo : "local_repo cleared";
-                }
-            }
-        });
-        return;
-    }
-    if (delete_confirm) {
-        if (lower == 'y' || key.code == Key::Code::Enter) {
-            if (project_sel < projects.projects.size()) {
-                const auto id = projects.projects[project_sel].id;
-                auto removed = projects.remove(id);
-                status = removed && removed.value() ? "Removed " + id : "Delete failed";
-            }
-            delete_confirm = false;
-        } else {
-            delete_confirm = false;
-            status = "Delete cancelled";
-        }
-        return;
-    }
     if (lower == '?') {
         help = true;
         return;
     }
-    if (screen == Screen::Setup) {
-        if (key.code == Key::Code::Esc) {
-            setup_focus_list = true;
-            status = "Project list";
-            return;
-        }
-        if (!db && key.code == Key::Code::Tab) {
-            setup_focus_list = !setup_focus_list;
-            return;
-        }
-        if (setup_focus_list && (key.code == Key::Code::Up || lower == 'k')) {
-            if (!projects.projects.empty()) {
-                project_sel = project_sel == 0 ? projects.projects.size() - 1 : project_sel - 1;
-            }
-            return;
-        }
-        if (setup_focus_list && (key.code == Key::Code::Down || lower == 'j')) {
-            if (!projects.projects.empty()) {
-                project_sel = (project_sel + 1) % projects.projects.size();
-            }
-            return;
-        }
-        if (setup_focus_list && lower == 'r' && !key.shift) {
-            edit = project_sel < projects.projects.size() && projects.projects[project_sel].local_repo ? *projects.projects[project_sel].local_repo : "";
-            repo_edit = true;
-            status = "Local repo path · enter saves · - clears";
-            return;
-        }
-        if (setup_focus_list && lower == 'd' && !key.shift) {
-            delete_confirm = true;
-            status = "Delete project? y/n";
-            return;
-        }
-        if (lower == 's' && key.shift) {
-            if (projects.save()) {
-                status = "Saved " + path_to_utf8(projects.path);
-            }
-            return;
-        }
-        if (key.code == Key::Code::Enter && setup_focus_list && project_sel < projects.projects.size()) {
-            const auto id = projects.projects[project_sel].id;
-            (void)projects.set_active(&id);
-            load_from_profile(projects.projects[project_sel]);
-            return;
-        }
-    }
     if (lower == 'q') {
         quit = true;
-        return;
-    }
-    if (lower == 'p') {
-        projects.reload();
-        screen = Screen::Setup;
-        setup_focus_list = true;
-        status = "Project list · j/k enter · r local path · Shift+s save · d";
         return;
     }
     if (key.code == Key::Code::Esc) {
@@ -1237,7 +1114,7 @@ void App::on_key(const Key& key) {
         }
         return;
     }
-    if (lower == 'r' && !key.shift && screen != Screen::Setup) {
+    if (lower == 'r' && !key.shift) {
         refresh_claims();
         rebuild();
         status = "Claims refreshed · " + claims_status;
@@ -1467,15 +1344,10 @@ std::vector<std::string> provenance_lines(const ChaosFunction& function) {
 
 }  // namespace
 
-int run_tui(const std::string* input, const std::string* repo, const std::string* branch, const std::string* project) {
+int run_tui(const std::string* input, const std::string* repo, const std::string* branch) {
     auto client = build_client();
     if (!client) {
         fmt::print(stderr, "{}\n", client.message());
-        return 1;
-    }
-    Terminal terminal;
-    if (!terminal.ok()) {
-        fmt::print(stderr, "lagoon tui needs an interactive terminal\n");
         return 1;
     }
     App app;
@@ -1483,20 +1355,14 @@ int run_tui(const std::string* input, const std::string* repo, const std::string
     if (app.session) {
         app.claims_status = app.session->handle;
     }
-    if (project != nullptr && !project->empty()) {
-        if (const auto* profile = app.projects.get(*project)) {
-            app.load_from_profile(*profile);
-        } else {
-            app.status = "Unknown project " + *project;
-        }
-    } else if ((input != nullptr && !input->empty()) || (repo != nullptr && !repo->empty())) {
-        app.load_explicit(input, repo, branch);
-    } else if (app.projects.active_id) {
-        if (const auto* profile = app.projects.get(*app.projects.active_id)) {
-            if (const auto index = app.projects.index_of(profile->id)) {
-                app.project_sel = *index;
-            }
-        }
+    if (!app.load_explicit(input, repo, branch)) {
+        fmt::print(stderr, "{}\n", app.status);
+        return 1;
+    }
+    Terminal terminal;
+    if (!terminal.ok()) {
+        fmt::print(stderr, "lagoon tui needs an interactive terminal\n");
+        return 1;
     }
     while (!app.quit) {
         terminal.refresh_size();

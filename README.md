@@ -32,8 +32,9 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 
 ## Features
 
-- Load atlas data from a local path, raw JSON URL, or GitHub repo (probes the same
-  locations as the web viewer); **multiple saved projects** with switch / resume
+- Load the atlas in the current checkout (`data/lagoon-db.json`, then
+  `lagoon-db.json`, then `docs/lagoon-db.json`), or a path, raw JSON URL, or
+  GitHub repo
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
@@ -72,19 +73,11 @@ cmake --build --preset release
 ## Usage
 
 ```bash
-# Interactive TUI (default)
+# Interactive TUI. tools/bin/lagoon uses the atlas in that checkout.
 lagoon
 lagoon --input path/to/lagoon-db.json
 lagoon --input https://example.com/lagoon-db.json
 lagoon --repo https://github.com/you/your-decomp
-
-# Multi-repo profiles (saved under ~/.config/lagoon/projects.toml)
-lagoon projects add sm64ds --source https://github.com/you/sm64ds-decomp --use-now
-# Local decomp checkout for Grok launch (g in TUI) — independent of atlas URL
-lagoon projects local-repo sm64ds ~/path/to/sm64ds-decomp
-lagoon projects list
-lagoon --project sm64ds
-# TUI: p opens the projects hub; active project resumes on next launch
 
 # Non-interactive
 lagoon stats --input path/to/lagoon-db.json

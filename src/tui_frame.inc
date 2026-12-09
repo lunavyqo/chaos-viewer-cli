@@ -35,7 +35,7 @@ std::string App::frame(int rows, int cols) {
     const Tone border_tone{Palette::border, Palette::bg, false};
     canvas.fill(Rect{0, 0, cols, rows}, paper);
 
-    const int header_h = db && screen != Screen::Setup ? 4 : 3;
+    const int header_h = db ? 4 : 3;
     const int footer_h = 5;
     int body_h = rows - header_h - footer_h;
     if (body_h < 1) {
@@ -45,27 +45,19 @@ std::string App::frame(int rows, int cols) {
     const Rect footer{0, std::max(rows - footer_h, header.h), cols, std::min(footer_h, rows)};
     const Rect body{0, header.h, cols, std::max(0, footer.y - header.h)};
 
-    auto project_label = [&]() {
-        const std::string atlas = db ? db->project_name() : "lagoon";
-        if (projects.active_id && projects.get(*projects.active_id) != nullptr && *projects.active_id != atlas) {
-            return atlas + " [" + *projects.active_id + "]";
-        }
-        return atlas;
-    };
-
     const Rect header_inner = canvas.box(header, "", border_tone, paper);
     if (!header_inner.empty()) {
-        std::string title = " lagoon  ·  projects hub  ·  press ? for help";
-        if (db && screen != Screen::Setup) {
+        std::string title = " lagoon  ·  press ? for help";
+        if (db) {
             const char* mode = work == WorkMode::Match ? "MATCH" : "CPP";
             const std::string generated = db->generated_at.empty() ? "—" : db->generated_at;
-            title = " lagoon  ·  " + project_label() + "  ·  mode:" + mode + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
+            title = " lagoon  ·  " + db->project_name() + "  ·  mode:" + mode + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
                     std::to_string(db->stats.total_functions) + " fn (" + format_pct(db->stats.matched_functions, db->stats.total_functions) + "%)  ·  " +
                     std::to_string(db->stats.matched_bytes) + "/" + std::to_string(db->stats.total_bytes) + " B (" +
-                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated + "  ·  S-w · p";
+                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated + "  ·  S-w";
         }
         canvas.row(header_inner.x, header_inner.y, header_inner.w, title, accent);
-        if (db && screen != Screen::Setup && header_inner.h > 1) {
+        if (db && header_inner.h > 1) {
             canvas.row(header_inner.x, header_inner.y + 1, header_inner.w, "", paper);
             const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims"};
             const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
@@ -271,42 +263,7 @@ std::string App::frame(int rows, int cols) {
         }
     };
 
-    if (!body.empty() && screen == Screen::Setup) {
-        std::string title = " Projects  ·  active: " + (projects.active_id ? *projects.active_id : std::string("(none)")) + "  ·  p anytime ";
-        if (delete_confirm && project_sel < projects.projects.size()) {
-            title = " Delete '" + projects.projects[project_sel].id + "'?  y confirm · n/esc cancel ";
-        } else if (repo_edit) {
-            title = " Local decomp path: " + edit + "_ ";
-        }
-        const Rect inner = canvas.box(body, title, border_tone, paper);
-        if (!inner.empty()) {
-            const auto parts = chaos::ui::split_vertical(inner, {-1, 3});
-            const Rect list_area = parts.empty() ? inner : parts[0];
-            const Rect list_inner = canvas.box(list_area, setup_focus_list ? " Saved projects  [focused]  j/k enter r=path d " : " Saved projects ",
-                                               border_tone, paper);
-            if (projects.projects.empty()) {
-                canvas.text(list_inner.x, list_inner.y, "  (none yet — type a source below, enter to load, s to save)", muted, list_inner.w);
-            }
-            for (std::size_t index = 0; index < projects.projects.size() && static_cast<int>(index) < list_inner.h; ++index) {
-                const auto& profile = projects.projects[index];
-                const bool selected = index == project_sel;
-                const bool active = projects.active_id && *projects.active_id == profile.id;
-                const Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : paper;
-                const std::string local = profile.local_repo ? "  · local:" + *profile.local_repo : "  · local:(unset)";
-                const std::string line = std::string(selected ? "› " : "  ") + (active ? "* " : "  ") + profile.id + "  " + profile.source + local;
-                canvas.row(list_inner.x, list_inner.y + static_cast<int>(index), list_inner.w, line, tone);
-            }
-            if (parts.size() > 1) {
-                const std::string help_line = delete_confirm ? "y = permanently remove this saved profile · n or esc = keep it"
-                                                              : repo_edit ? "Type a path · enter save · empty + enter clears · esc cancel"
-                                                                           : "j/k list · enter load · r local path · Shift+s save · d delete · q quit";
-                canvas.text(parts[1].x, parts[1].y, help_line, muted, parts[1].w);
-            }
-            if (!projects.load_error.empty()) {
-                canvas.text(inner.x, inner.y, projects.load_error, Tone{Palette::error, Palette::bg, true}, inner.w);
-            }
-        }
-    } else if (!body.empty() && screen == Screen::Overview && db) {
+    if (!body.empty() && screen == Screen::Overview && db) {
         const auto panes = chaos::ui::split_vertical_percent(body, 55);
         const auto columns = panes.empty() ? std::vector<Rect>{} : chaos::ui::split_horizontal_percent(panes[0], 28);
         std::vector<std::pair<std::string, Tone>> modules;
@@ -486,7 +443,7 @@ std::string App::frame(int rows, int cols) {
             canvas.row(inner.x, inner.y + row, inner.w, static_cast<std::size_t>(row) < lines.size() ? lines[static_cast<std::size_t>(row)] : std::string(), paper);
         }
     } else if (!body.empty()) {
-        canvas.text(body.x + 1, body.y + 1, db ? "No functions in this view" : "Load a project with p", muted, body.w - 2);
+        canvas.text(body.x + 1, body.y + 1, "No functions in this view", muted, body.w - 2);
     }
 
     const Rect foot_inner = canvas.box(footer, " controls ", border_tone, Tone{Palette::text, Palette::panel, false});
@@ -507,12 +464,10 @@ std::string App::frame(int rows, int cols) {
             global = {{"j/k", "select agent"}, {"enter", "launch"}, {"d", "set default"}, {"esc", "close"}};
         } else if (model_picker) {
             global = {{"j/k", "select model"}, {"enter", "use model"}, {"esc", "close"}};
-        } else if (screen == Screen::Setup) {
-            global = {{"j/k", "list"}, {"enter", "load"}, {"r", "local repo"}, {"S-s", "save profile"}, {"d", "delete"}, {"q", "quit"}};
         } else if (searching) {
             global = {{"type", "filter"}, {"enter", "apply"}, {"esc", "cancel search"}};
         } else {
-            global = {{"tab/1-4", "screens"}, {"p", "projects"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
+            global = {{"tab/1-4", "screens"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
             if (screen == Screen::Overview) {
                 context = {{"j/k", "fn"}, {"h/l", "mod"}, {"S-w", "mode"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
             } else if (screen == Screen::Priorities) {
@@ -594,7 +549,6 @@ std::string App::frame(int rows, int cols) {
             "  q           quit",
             "  tab / S-tab next / previous screen",
             "  1 2 3 4     Overview · Priorities · Prompt · Claims",
-            "  p           projects hub",
             "  u           update the atlas",
             "  b           add/remove the selected function (max 16 per batch)",
             "  , / .       previous / next batch slot",

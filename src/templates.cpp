@@ -377,7 +377,6 @@ UserConfig load_user_config(const std::filesystem::path& path) {
         if (auto value = table["default_template"].value<std::string>(); value && !value->empty()) {
             config.default_template = *value;
         }
-        config.active_project = read_string(table, "active_project");
         config.default_agent = read_string(table, "default_agent");
         config.grok_bin = read_string(table, "grok_bin");
         config.codex_bin = read_string(table, "codex_bin");
@@ -413,7 +412,6 @@ UserConfig load_user_config(const std::filesystem::path& path) {
 Result<void> save_user_config(const std::filesystem::path& path, const UserConfig& config) {
     std::ostringstream out;
     out << "default_template = " << toml_basic(config.default_template) << '\n';
-    write_optional(out, "active_project", config.active_project);
     write_optional(out, "default_agent", config.default_agent);
     write_optional(out, "grok_bin", config.grok_bin);
     write_optional(out, "codex_bin", config.codex_bin);

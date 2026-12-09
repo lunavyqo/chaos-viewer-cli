@@ -54,7 +54,7 @@ Prompt instructs the agent to:
 
 ### TUI
 
-1. Set **local_repo** to the decomp checkout (Projects · `r`).
+1. Run lagoon from the decomp checkout (or set `LAGOON_LOCAL_REPO`).
 2. Press **`Shift+w`** → **C++ migrate**.
 3. Use **Overview** (modules of layout-free work) and/or **Priorities** (full list).
 4. **`b`** batch · Prompt · **`g`** launch.

@@ -22,10 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- **Project conventions.** There is no `default` / `experimental` switch, `v`
-  key, or `lagoon projects convention`. A profile is an atlas source plus an
-  optional local checkout. Older `convention` keys in `projects.toml` are
-  ignored. `lagoon-experimental` still selects the `lagoon` prompt.
+- **Saved projects.** There is no projects hub, `p` key, `lagoon projects`, or
+  `--project`. `tools/bin/lagoon` loads the atlas in the checkout that contains
+  that binary (`data/lagoon-db.json`, then `lagoon-db.json`, then
+  `docs/lagoon-db.json`, walking up from the executable and then the current
+  directory). That checkout is the one agents use. `--input` and `--repo` still
+  override the file. `LAGOON_LOCAL_REPO` still overrides the checkout.
+
+- **Project conventions.** There is no `default` / `experimental` switch or `v`
+  key. `lagoon-experimental` still selects the `lagoon` prompt.
 
 - **Tools page.** The card catalog and `5` are gone. Pages are Overview,
   Priorities, Prompt, and Claims.
@@ -42,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The TUI uses the Rust layout again.** A loaded atlas shows a stats header,
   a module column beside the functions for that module, and a detail pane under
-  both. Priorities, Prompt, Claims, and the projects hub use the same
+  both. Priorities, Prompt, and Claims use the same
   bordered header and footer. `c` copies a prompt only when the active batch
   has functions. Enter on Priorities returns to that function on Overview.
 
