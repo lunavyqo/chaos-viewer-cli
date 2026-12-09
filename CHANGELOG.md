@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Pane titles show state.** Keys stay in the controls row and the `?` help.
 
+- **The Detail title is `Detail`.**
+
 - **The matched filter says `matched`.** The module title used `matches` for that
   filter.
 
