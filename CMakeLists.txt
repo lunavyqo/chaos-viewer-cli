@@ -85,10 +85,8 @@ add_library(chaos_core STATIC
     src/prioritize.cpp
     src/attempts.cpp
     src/claims.cpp
-    src/langmode.cpp
     src/prompt.cpp
     src/prompt_text.cpp
-    src/cpp_migrate.cpp
     src/templates.cpp
     src/launch.cpp
     src/clipboard.cpp

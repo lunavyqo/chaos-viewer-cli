@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **C++ migrate.** There is no Match / C++ migrate switch, no
+  `lagoon-cpp-migrate` template, and no `lagoon list --priority cpp-phase1`.
+  Overview and Priorities show the match lists. The match prompt stays
+  `lagoon`.
+
 - **Saved projects.** There is no projects hub, `p` key, `lagoon projects`, or
   `--project`. `tools/bin/lagoon` loads the atlas in the checkout that contains
   that binary (`data/lagoon-db.json`, then `lagoon-db.json`, then

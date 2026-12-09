@@ -73,12 +73,6 @@ provenance_harness = "grok-build"
 
 `lagoon prompt` also reads these values when rendering stock templates.
 
-Built-in **`lagoon-cpp-migrate`** is for **already-matched** C++ language-mode
-cleanup (review runbook, idiomatic readable C++, byte-match). See
-[`cpp-migrate.md`](cpp-migrate.md). Toggle work mode with **`Shift+w`**
-(Overview + Priorities switch together); Prompt **`t`** can still select the
-template manually.
-
 **Compiler / verify are not hard-coded in the CLI.** They come from the atlas
 `project` block, with `local_repo`’s `tools/lagoon.config.json` overlaying
 non-empty fields when present. Update that JSON (or regenerate the atlas) when

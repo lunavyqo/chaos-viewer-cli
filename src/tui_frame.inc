@@ -49,12 +49,11 @@ std::string App::frame(int rows, int cols) {
     if (!header_inner.empty()) {
         std::string title = " lagoon  ·  press ? for help";
         if (db) {
-            const char* mode = work == WorkMode::Match ? "MATCH" : "CPP";
             const std::string generated = db->generated_at.empty() ? "—" : db->generated_at;
-            title = " lagoon  ·  " + db->project_name() + "  ·  mode:" + mode + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
+            title = " lagoon  ·  " + db->project_name() + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
                     std::to_string(db->stats.total_functions) + " fn (" + format_pct(db->stats.matched_functions, db->stats.total_functions) + "%)  ·  " +
                     std::to_string(db->stats.matched_bytes) + "/" + std::to_string(db->stats.total_bytes) + " B (" +
-                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated + "  ·  S-w";
+                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated;
         }
         canvas.row(header_inner.x, header_inner.y, header_inner.w, title, accent);
         if (db && header_inner.h > 1) {
@@ -280,12 +279,11 @@ std::string App::frame(int rows, int cols) {
             modules.emplace_back(std::string(selected ? "› " : "  ") + module_names[index] + "  " + std::to_string(agg.matched) + "/" + std::to_string(agg.total),
                                  tone);
         }
-        const std::string mod_title = work == WorkMode::CppMigrate ? std::string(" Modules  [CPP layout-free · ") + module_sort_short(module_sort) + " · s/h/l · S-w] "
-                                                                    : std::string(" Modules  (") +
-                                                                          (match_filter == MatchFilter::Matched     ? "matches · "
-                                                                           : match_filter == MatchFilter::Unmatched ? "unmatched · "
-                                                                                                                    : "all · ") +
-                                                                          module_sort_short(module_sort) + " · s/h/l · S-w mode) ";
+        const std::string mod_title = std::string(" Modules  (") +
+                                      (match_filter == MatchFilter::Matched       ? "matches · "
+                                       : match_filter == MatchFilter::Unmatched ? "unmatched · "
+                                                                                : "all · ") +
+                                      module_sort_short(module_sort) + " · s/h/l) ";
         int module_offset = 0;
         if (!columns.empty()) {
             paint_lines(columns[0], mod_title, modules, module_sel, module_offset, border_tone);
@@ -326,12 +324,9 @@ std::string App::frame(int rows, int cols) {
                 }
             }
         }
-        const std::string filter = work == WorkMode::CppMigrate ? "layout-free"
-                                   : match_filter == MatchFilter::Matched     ? "matched"
-                                   : match_filter == MatchFilter::Unmatched   ? "unmatched"
-                                                                              : "all";
-        const std::string fn_title = " Functions (" + std::to_string(visible.size()) + ") · [" + std::string(work == WorkMode::Match ? "MATCH" : "CPP") + "] " + filter +
-                                     " · batch " + batch_summary() + " (" + std::to_string(batched_here) + " here) · S-w · b · ,/. ";
+        const std::string filter = match_filter == MatchFilter::Matched ? "matched" : match_filter == MatchFilter::Unmatched ? "unmatched" : "all";
+        const std::string fn_title = " Functions (" + std::to_string(visible.size()) + ") · " + filter + " · batch " + batch_summary() + " (" +
+                                     std::to_string(batched_here) + " here) · b · ,/. ";
         if (columns.size() > 1) {
             paint_lines(columns[1], fn_title, functions, list_sel, list_scroll, border_tone);
         }
@@ -349,9 +344,7 @@ std::string App::frame(int rows, int cols) {
             const bool selected = index == list_sel;
             const auto member = batch_at(function->id);
             std::string extra;
-            if (work == WorkMode::CppMigrate) {
-                extra = std::to_string(function->size) + "B · migrate";
-            } else if (priority == PriorityMode::Nearly) {
+            if (priority == PriorityMode::Nearly) {
                 extra = "div=" + std::to_string(function->div.value_or(0));
             } else if (priority == PriorityMode::Scaffolded) {
                 extra = "sim=" + fmt::format("{:.2f}", function->sim.value_or(0.0));
@@ -366,11 +359,8 @@ std::string App::frame(int rows, int cols) {
             Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : member ? Tone{Palette::batch, Palette::bg, true} : paper;
             lines.emplace_back(std::move(line), tone);
         }
-        const std::string title = work == WorkMode::CppMigrate
-                                      ? " C++ migrate · " + std::string(cpp_migrate_sort_label(cpp_sort)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " +
-                                            batch_summary() + "  ·  n sort · S-w · enter · b · pgup "
-                                      : " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() +
-                                            "  ·  n cycle · S-w mode · enter · b · pgup ";
+        const std::string title = " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() +
+                                  "  ·  n cycle · enter · b · pgup ";
         if (!panes.empty()) {
             paint_lines(panes[0], title, lines, list_sel, list_scroll, border_tone);
         }
@@ -469,9 +459,9 @@ std::string App::frame(int rows, int cols) {
         } else {
             global = {{"tab/1-4", "screens"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
             if (screen == Screen::Overview) {
-                context = {{"j/k", "fn"}, {"h/l", "mod"}, {"S-w", "mode"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
+                context = {{"j/k", "fn"}, {"h/l", "mod"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
             } else if (screen == Screen::Priorities) {
-                context = {{"j/k", "move"}, {"S-w", "mode"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
+                context = {{"j/k", "move"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
             } else if (screen == Screen::Prompt) {
                 context = {{"j/k", "scroll"}, {"a", "add note"}, {"t", "template"}, {"m", "model"}, {"d/h", "drafts"}, {"c", "copy"}, {"g", "launch"}, {"S-g", "agents"}};
             } else if (screen == Screen::Claims) {
@@ -555,7 +545,6 @@ std::string App::frame(int rows, int cols) {
             "  +           new empty batch",
             "  Shift+b     clear every batch",
             "  c           copy the active batch prompt",
-            "  Shift+w     Match ↔ C++ migrate",
             "",
             "OVERVIEW",
             "  h/l         modules     j/k functions",

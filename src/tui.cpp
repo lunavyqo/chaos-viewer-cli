@@ -5,8 +5,6 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
-#include "chaos/cpp_migrate.hpp"
-#include "chaos/langmode.hpp"
 #include "chaos/launch.hpp"
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
@@ -41,7 +39,6 @@ namespace chaos {
 namespace {
 
 enum class Screen { Overview, Priorities, Prompt, Claims };
-enum class WorkMode { Match, CppMigrate };
 enum class MatchFilter { All, Unmatched, Matched };
 
 struct Key {
@@ -475,11 +472,9 @@ struct App {
     int prompt_scroll = 0;
     int detail_scroll = 0;
     int list_scroll = 0;
-    WorkMode work = WorkMode::Match;
     MatchFilter match_filter = MatchFilter::All;
     ModuleSort module_sort = ModuleSort::OpenDesc;
     PriorityMode priority = PriorityMode::Nearly;
-    CppMigrateSort cpp_sort = CppMigrateSort::Name;
     bool near_miss = true;
     bool ghidra = true;
     std::optional<std::string> quick;
@@ -489,7 +484,6 @@ struct App {
     std::optional<ClaimsSession> session = ClaimsSession::load();
     std::optional<std::string> local_repo;
     std::unordered_map<std::string, std::string> locked;
-    std::unordered_set<std::string> phase1;
     std::vector<std::vector<std::string>> batches{{}};
     std::vector<std::string> visible;
     std::vector<std::string> module_names;
@@ -551,9 +545,6 @@ PromptOptions App::options() const {
     opts.provenance_reasoning = templates.provenance_reasoning();
     opts.provenance_harness = templates.provenance_harness();
     opts.quick_addition = quick;
-    if (templates.default_id() == cpp_migrate_id || work == WorkMode::CppMigrate) {
-        opts.cpp_migrate_phase = CppMigratePhase::Phase1SdkNamespaces;
-    }
     return opts;
 }
 
@@ -564,16 +555,11 @@ void App::rebuild() {
     }
     const std::string needle = ascii_lower(search);
     auto accept = [&](const ChaosFunction& function) {
-        if (work == WorkMode::CppMigrate && !phase1.empty() && !is_layout_free_fn(function, phase1)) {
+        if (match_filter == MatchFilter::Unmatched && function.matched) {
             return false;
         }
-        if (work == WorkMode::Match) {
-            if (match_filter == MatchFilter::Unmatched && function.matched) {
-                return false;
-            }
-            if (match_filter == MatchFilter::Matched && !function.matched) {
-                return false;
-            }
+        if (match_filter == MatchFilter::Matched && !function.matched) {
+            return false;
         }
         if (!needle.empty() && !contains_ignore_ascii_case(function.name, needle) && !contains_ignore_ascii_case(function.module, needle) &&
             !contains_ignore_ascii_case(function.id, needle)) {
@@ -582,7 +568,7 @@ void App::rebuild() {
         return true;
     };
     if (screen == Screen::Priorities) {
-        const auto rows = work == WorkMode::CppMigrate ? cpp_migrate_rows(db->functions, locked, phase1, cpp_sort) : priority_rows(db->functions, locked, priority);
+        const auto rows = priority_rows(db->functions, locked, priority);
         for (const auto* function : rows) {
             if (accept(*function)) {
                 visible.push_back(function->id);
@@ -602,18 +588,16 @@ void App::rebuild() {
                 ++agg.matched;
             }
         }
-        if (work == WorkMode::Match) {
-            std::erase_if(modules, [&](const std::string& name) {
-                const auto& agg = aggs[name];
-                if (match_filter == MatchFilter::Unmatched) {
-                    return agg.total == 0 || agg.matched >= agg.total;
-                }
-                if (match_filter == MatchFilter::Matched) {
-                    return agg.matched == 0;
-                }
-                return agg.total == 0;
-            });
-        }
+        std::erase_if(modules, [&](const std::string& name) {
+            const auto& agg = aggs[name];
+            if (match_filter == MatchFilter::Unmatched) {
+                return agg.total == 0 || agg.matched >= agg.total;
+            }
+            if (match_filter == MatchFilter::Matched) {
+                return agg.matched == 0;
+            }
+            return agg.total == 0;
+        });
         std::vector<std::pair<std::string, ModuleAgg>> rows;
         rows.reserve(modules.size());
         for (const auto& name : modules) {
@@ -1008,7 +992,7 @@ void App::on_key(const Key& key) {
     if (lower == '2') {
         screen = Screen::Priorities;
         rebuild();
-        status = std::string("Priorities · ") + (work == WorkMode::Match ? priority_mode_label(priority) : cpp_migrate_sort_label(cpp_sort));
+        status = std::string("Priorities · ") + priority_mode_label(priority);
         return;
     }
     if (lower == '3') {
@@ -1156,28 +1140,8 @@ void App::on_key(const Key& key) {
         return;
     }
     if (screen == Screen::Priorities && lower == 'n' && !key.shift) {
-        if (work == WorkMode::Match) {
-            priority = cycle_priority_mode(priority);
-            status = std::string("Priority: ") + priority_mode_label(priority);
-        } else {
-            cpp_sort = cycle_cpp_migrate_sort(cpp_sort);
-            status = std::string("C++ migrate sort: ") + cpp_migrate_sort_label(cpp_sort);
-        }
-        rebuild();
-        return;
-    }
-    if (lower == 'w' && key.shift && db) {
-        work = work == WorkMode::Match ? WorkMode::CppMigrate : WorkMode::Match;
-        if (work == WorkMode::CppMigrate && local_repo) {
-            auto symbols = phase1_symbol_set(path_from_utf8(*local_repo));
-            phase1 = symbols ? symbols.value() : std::unordered_set<std::string>{};
-            if (!symbols) {
-                status = symbols.message();
-                rebuild();
-                return;
-            }
-        }
-        status = work == WorkMode::Match ? "Work mode match" : "Work mode C++ migrate";
+        priority = cycle_priority_mode(priority);
+        status = std::string("Priority: ") + priority_mode_label(priority);
         rebuild();
         return;
     }

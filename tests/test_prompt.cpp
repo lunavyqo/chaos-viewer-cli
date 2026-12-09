@@ -1,4 +1,3 @@
-#include "chaos/cpp_migrate.hpp"
 #include "chaos/prompt.hpp"
 #include "chaos/util.hpp"
 
@@ -165,35 +164,6 @@ TEST_CASE("decompiler drafts and overlay elf") {
     CHECK(overlay.find("RAW overlay .bin") != std::string::npos);
     CHECK(std::filesystem::is_regular_file(repo.path / "extracted" / "ida" / "ov005.elf"));
     CHECK((overlay.find("WRONG ISA") != std::string::npos || overlay.find("WRONG processor") != std::string::npos));
-}
-
-TEST_CASE("cpp migrate prompt names the runbook") {
-    chaos::ProjectConfig project;
-    project.name = "sm64ds-decomp";
-    project.github = "https://github.com/tangosdev/sm64ds-decomp";
-    project.verify_command = "python tools/match.py --func {name} --addr 0x{addrHex} --size 0x{sizeHex} --module {module} --version 2004/b56";
-    chaos::ChaosFunction function;
-    function.id = "arm9:0x2000000";
-    function.module = "arm9";
-    function.name = "_ZN4cstd6strlenEPKc";
-    function.addr = 0x02000000ULL;
-    function.size = 0x20;
-    function.matched = true;
-    function.src_path = "src/_ZN4cstd6strlenEPKc.c";
-    chaos::PromptOptions opts;
-    opts.cpp_migrate_phase = chaos::CppMigratePhase::Phase1SdkNamespaces;
-    const auto text = chaos::build_cpp_migrate_prompt(project, {chaos::FunctionPrompt{function, std::nullopt}}, opts);
-    CHECK(text.find("runbook-type-reconstruction.md") != std::string::npos);
-    CHECK(text.find("plan-cpp-language-mode.md") != std::string::npos);
-    CHECK(text.find("PHASE 1") != std::string::npos);
-    CHECK(text.find("layout-free") != std::string::npos);
-    CHECK(text.find("idiomatic") != std::string::npos);
-    const bool names_bytes = text.find("byte-match") != std::string::npos || text.find("byte-identical") != std::string::npos ||
-                             text.find("byte-matches") != std::string::npos;
-    CHECK(names_bytes);
-    CHECK(text.find("_ZN4cstd6strlenEPKc") != std::string::npos);
-    CHECK(text.find("namespace GX") != std::string::npos);
-    CHECK(text.find("2004/b56") != std::string::npos);
 }
 
 TEST_CASE("local lagoon config overrides the atlas pin") {

@@ -38,9 +38,7 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
   worst/best by unmatched left, most functions, most bytes)
-- Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
-- **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
-  `langmode_audit.py`) — Overview + Priorities both follow the mode
+- Priority lists: nearly done, best scaffolded, biggest / smallest
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,
@@ -48,9 +46,7 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `lagoon` = match + provenance /
-  attempt tree; **`lagoon-cpp-migrate`** =
-  readable C++ remake per the decomp runbook; user TOML under
-  `~/.config/lagoon/templates`). Prompt `h` can attach Hex-Rays or Ghidra
+  attempt tree; user TOML under `~/.config/lagoon/templates`). Prompt `h` can attach Hex-Rays or Ghidra
   dumps ([docs](docs/hexrays-mcp.md))
 - Optional **pluggable claims** coordination: any HTTP coordinator via
   `project.claimsApi` (sm64ds uses tangos.dev) + `CLAIMS.md` merge; TUI can
@@ -88,8 +84,7 @@ lagoon templates list
 lagoon templates default short
 ```
 
-Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md).
-C++ migrate / Phase 1: [`docs/cpp-migrate.md`](docs/cpp-migrate.md). In the
+Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md). In the
 TUI Prompt page: **`t`** cycles, **`n`** new template, **`e`** edit current
 user template (`$EDITOR`/`nano`), **`Shift+t`** sets the default. For
 match provenance, **`m`** opens the model picker; **`y`** / **`w`**

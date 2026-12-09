@@ -1,9 +1,7 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
-#include "chaos/cpp_migrate.hpp"
 #include "chaos/http.hpp"
-#include "chaos/langmode.hpp"
 #include "chaos/load.hpp"
 #include "chaos/prioritize.hpp"
 #include "chaos/prompt.hpp"
@@ -183,7 +181,7 @@ int main(int argc, char** argv) {
     auto* list = app.add_subcommand("list", "List functions");
     std::string priority;
     int limit = 25;
-    list->add_option("--priority", priority, "nearly | scaffolded | biggest | smallest | cpp-phase1");
+    list->add_option("--priority", priority, "nearly | scaffolded | biggest | smallest");
     list->add_option("--limit", limit, "Maximum rows")->default_val(25);
 
     auto* prompt = app.add_subcommand("prompt", "Build a matching prompt for a function id");
@@ -196,7 +194,6 @@ int main(int argc, char** argv) {
     std::string ghidra_dir;
     std::string hexrays_dir;
     std::string append;
-    std::string cpp_phase;
     prompt->add_option("--id", prompt_id, "Function id")->required();
     prompt->add_option("--template", template_id, "Template id");
     prompt->add_option("--out", out_path, "Write prompt to a file");
@@ -206,7 +203,6 @@ int main(int argc, char** argv) {
     prompt->add_option("--ghidra-dir", ghidra_dir, "Directory of Ghidra dumps");
     prompt->add_option("--hexrays-dir", hexrays_dir, "Directory of Hex-Rays dumps");
     prompt->add_option("-A,--append,--quick-addition", append, "Append free text to the prompt");
-    prompt->add_option("--cpp-phase", cpp_phase, "phase1 | general for lagoon-cpp-migrate");
 
     auto* templates = app.add_subcommand("templates", "List and manage prompt templates");
     auto* templates_list = templates->add_subcommand("list", "List templates");
@@ -337,14 +333,7 @@ int main(int argc, char** argv) {
             const auto locked = chaos::merge_locked_map(db.functions, claim_rows);
             const std::string mode = chaos::ascii_lower(priority);
             std::vector<const chaos::ChaosFunction*> rows;
-            if (mode == "cpp-phase1" || mode == "phase1" || mode == "layout-free" || mode == "cpp1" || mode == "sdk" || mode == "cpp-migrate") {
-                auto repo_path = local_checkout(atlas);
-                auto symbols = chaos::phase1_symbol_set(*repo_path);
-                if (!symbols) {
-                    return fail(symbols.message());
-                }
-                rows = chaos::priority_rows_cpp_phase1(db.functions, locked, symbols.value());
-            } else if (!mode.empty()) {
+            if (!mode.empty()) {
                 auto parsed = chaos::parse_priority_mode(mode);
                 if (!parsed) {
                     return fail("unknown priority mode: " + priority);
@@ -407,15 +396,6 @@ int main(int argc, char** argv) {
             opts.provenance_harness = store.provenance_harness();
             if (!chaos::trim_copy(append).empty()) {
                 opts.quick_addition = chaos::trim_copy(append);
-            }
-            if (id == chaos::cpp_migrate_id) {
-                if (cpp_phase.empty()) {
-                    opts.cpp_migrate_phase = chaos::CppMigratePhase::Phase1SdkNamespaces;
-                } else if (const auto phase = chaos::parse_cpp_migrate_phase(cpp_phase)) {
-                    opts.cpp_migrate_phase = *phase;
-                } else {
-                    return fail("unknown cpp phase '" + cpp_phase + "' (phase1 | general)");
-                }
             }
             auto text = store.render(id, db.project.value_or(chaos::ProjectConfig{}), {item}, opts);
             if (!text) {
