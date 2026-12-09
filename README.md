@@ -37,7 +37,7 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
   GitHub repo
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
-  worst/best by unmatched left, most functions, most bytes). Name is the
+  most unmatched, fewest unmatched, most functions, most bytes). Name is the
   default.
 - Priority lists: nearly done, best scaffolded, biggest / smallest
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**

@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Modules start in name order.**
 
+- **Unmatched module sorts name the count.** `most unmatched` and `fewest
+  unmatched` replace `worst` and `best`.
+
 - **Module and function selection uses the arrow keys.** `h`/`j`/`k`/`l` no
   longer move those lists. The controls row and the `?` help show `←/→` and
   `↑/↓`.
