@@ -136,7 +136,7 @@ stateDiagram-v2
 
 | Screen | Job | High-traffic keys |
 |--------|-----|-------------------|
-| **Overview** | Modules + functions + detail | j/k h/l m s / b |
+| **Overview** | Modules + functions + detail | ↑/↓ ←/→ m s / b |
 | **Priorities** | Ranked work queue | n b enter |
 | **Prompt** | Build / copy / launch / provenance | t d h m y w c g |
 | **Claims** | Read-only locks | r |

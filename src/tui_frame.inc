@@ -36,7 +36,8 @@ std::string App::frame(int rows, int cols) {
     canvas.fill(Rect{0, 0, cols, rows}, paper);
 
     const int header_h = db ? 4 : 3;
-    const int footer_h = 5;
+    const bool show_status = searching || !status.empty();
+    const int footer_h = show_status ? 5 : 4;
     int body_h = rows - header_h - footer_h;
     if (body_h < 1) {
         body_h = 1;
@@ -110,7 +111,7 @@ std::string App::frame(int rows, int cols) {
     auto detail_of = [&](const ChaosFunction* function) {
         std::vector<std::string> lines;
         if (function == nullptr) {
-            lines.emplace_back("No function selected. Move with j/k in the list above.");
+            lines.emplace_back("No function selected. Move with ↑/↓ in the list above.");
             return lines;
         }
         const auto lock = locked.find(function->id);
@@ -283,7 +284,7 @@ std::string App::frame(int rows, int cols) {
                                       (match_filter == MatchFilter::Matched       ? "matches · "
                                        : match_filter == MatchFilter::Unmatched ? "unmatched · "
                                                                                 : "all · ") +
-                                      module_sort_short(module_sort) + " · s/h/l) ";
+                                      module_sort_short(module_sort) + " · s · ←/→) ";
         int module_offset = 0;
         if (!columns.empty()) {
             paint_lines(columns[0], mod_title, modules, module_sel, module_offset, border_tone);
@@ -443,7 +444,11 @@ std::string App::frame(int rows, int cols) {
                    Tone{bad ? Palette::error : Palette::text, Palette::panel, bad});
     };
     if (!foot_inner.empty()) {
-        paint_status(foot_inner.y);
+        int hint_row = foot_inner.y;
+        if (show_status) {
+            paint_status(hint_row);
+            ++hint_row;
+        }
         struct Hint {
             const char* key;
             const char* action;
@@ -459,9 +464,9 @@ std::string App::frame(int rows, int cols) {
         } else {
             global = {{"tab/1-4", "screens"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
             if (screen == Screen::Overview) {
-                context = {{"j/k", "fn"}, {"h/l", "mod"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
+                context = {{"↑/↓", "fn"}, {"←/→", "mod"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
             } else if (screen == Screen::Priorities) {
-                context = {{"j/k", "move"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
+                context = {{"↑/↓", "move"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
             } else if (screen == Screen::Prompt) {
                 context = {{"j/k", "scroll"}, {"a", "add note"}, {"t", "template"}, {"m", "model"}, {"d/h", "drafts"}, {"c", "copy"}, {"g", "launch"}, {"S-g", "agents"}};
             } else if (screen == Screen::Claims) {
@@ -474,7 +479,9 @@ std::string App::frame(int rows, int cols) {
                 const std::string key = hints[index].key;
                 const std::string action = hints[index].action;
                 const int sep = index == 0 ? 0 : 2;
-                const int piece = sep + static_cast<int>(key.size()) + 1 + static_cast<int>(action.size());
+                const int key_cols = chaos::ui::utf8_cols(key);
+                const int action_cols = chaos::ui::utf8_cols(action);
+                const int piece = sep + key_cols + 1 + action_cols;
                 if (used + piece > foot_inner.w) {
                     canvas.text(foot_inner.x + used, y, "  …?", muted, foot_inner.w - used);
                     break;
@@ -484,19 +491,20 @@ std::string App::frame(int rows, int cols) {
                     used += sep;
                 }
                 canvas.text(foot_inner.x + used, y, key, Tone{Palette::key, Palette::panel, true}, foot_inner.w - used);
-                used += static_cast<int>(key.size());
+                used += key_cols;
                 canvas.text(foot_inner.x + used, y, " " + action, Tone{Palette::text, Palette::panel, false}, foot_inner.w - used);
-                used += 1 + static_cast<int>(action.size());
+                used += 1 + action_cols;
             }
         };
-        if (foot_inner.h > 1) {
-            paint_hints(foot_inner.y + 1, global);
+        if (hint_row < foot_inner.y + foot_inner.h) {
+            paint_hints(hint_row, global);
+            ++hint_row;
         }
-        if (foot_inner.h > 2) {
+        if (hint_row < foot_inner.y + foot_inner.h) {
             if (context.empty()) {
-                canvas.row(foot_inner.x, foot_inner.y + 2, foot_inner.w, "this screen · (see ? for full map)", muted);
+                canvas.row(foot_inner.x, hint_row, foot_inner.w, "this screen · (see ? for full map)", muted);
             } else {
-                paint_hints(foot_inner.y + 2, context);
+                paint_hints(hint_row, context);
             }
         }
     }
@@ -547,11 +555,12 @@ std::string App::frame(int rows, int cols) {
             "  c           copy the active batch prompt",
             "",
             "OVERVIEW",
-            "  h/l         modules     j/k functions",
+            "  ←/→         modules     ↑/↓ functions",
             "  m           match filter     s module sort     / search",
             "  pgup/pgdn   scroll the detail pane     [ / ] one line",
             "",
             "PRIORITIES",
+            "  ↑/↓         move the list",
             "  n           cycle the list     enter jump back to that function",
             "",
             "PROMPT",

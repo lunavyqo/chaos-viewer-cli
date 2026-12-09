@@ -49,20 +49,6 @@ struct Key {
     bool ctrl = false;
 };
 
-const char* screen_name(Screen screen) {
-    switch (screen) {
-    case Screen::Overview:
-        return "Overview";
-    case Screen::Priorities:
-        return "Priorities";
-    case Screen::Prompt:
-        return "Prompt";
-    case Screen::Claims:
-        return "Claims";
-    }
-    return "Overview";
-}
-
 constexpr Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
 constexpr int loaded_screen_count = static_cast<int>(sizeof(loaded_screens) / sizeof(loaded_screens[0]));
 
@@ -460,7 +446,7 @@ struct App {
     bool quick_edit = false;
     bool agent_picker = false;
     bool model_picker = false;
-    std::string status = "Overview";
+    std::string status;
     std::string search;
     std::string prompt_text;
     std::string claims_status = "no session";
@@ -726,7 +712,7 @@ bool App::load_explicit(const std::string* input, const std::string* repo, const
     bind_checkout();
     refresh_claims();
     screen = Screen::Overview;
-    status = "Overview · " + db->project_name();
+    status.clear();
     rebuild();
     return true;
 }
@@ -958,7 +944,7 @@ void App::on_key(const Key& key) {
         if (screen != Screen::Overview) {
             screen = Screen::Overview;
         }
-        status = "Overview";
+        status.clear();
         rebuild();
         return;
     }
@@ -980,30 +966,30 @@ void App::on_key(const Key& key) {
         } else {
             rebuild();
         }
-        status = screen_name(screen);
+        status.clear();
         return;
     }
     if (lower == '1') {
         screen = Screen::Overview;
-        status = "Overview";
+        status.clear();
         rebuild();
         return;
     }
     if (lower == '2') {
         screen = Screen::Priorities;
+        status.clear();
         rebuild();
-        status = std::string("Priorities · ") + priority_mode_label(priority);
         return;
     }
     if (lower == '3') {
         screen = Screen::Prompt;
+        status.clear();
         rebuild_prompt();
-        status = "Prompt";
         return;
     }
     if (lower == '4') {
         screen = Screen::Claims;
-        status = "Claims · " + claims_status;
+        status.clear();
         return;
     }
     if (key.ch == '/') {
@@ -1157,11 +1143,11 @@ void App::on_key(const Key& key) {
         rebuild();
         return;
     }
-    if (key.code == Key::Code::Up || lower == 'k') {
+    if (key.code == Key::Code::Up) {
         move_list(-1);
         return;
     }
-    if (key.code == Key::Code::Down || lower == 'j') {
+    if (key.code == Key::Code::Down) {
         move_list(1);
         return;
     }
@@ -1204,7 +1190,7 @@ void App::on_key(const Key& key) {
         rebuild_prompt();
         return;
     }
-    if (screen == Screen::Overview && (key.code == Key::Code::Left || (lower == 'h' && !key.shift))) {
+    if (screen == Screen::Overview && key.code == Key::Code::Left) {
         if (module_sel > 0) {
             --module_sel;
             if (module_sel < module_names.size()) {
@@ -1217,7 +1203,7 @@ void App::on_key(const Key& key) {
         rebuild();
         return;
     }
-    if (screen == Screen::Overview && (key.code == Key::Code::Right || (lower == 'l' && !key.shift))) {
+    if (screen == Screen::Overview && key.code == Key::Code::Right) {
         if (module_sel + 1 < module_names.size()) {
             ++module_sel;
             pinned_module = module_names[module_sel];
@@ -1235,7 +1221,7 @@ void App::on_key(const Key& key) {
         }
         screen = Screen::Overview;
         detail_scroll = 0;
-        status = "Overview · from priorities";
+        status.clear();
         rebuild();
         return;
     }

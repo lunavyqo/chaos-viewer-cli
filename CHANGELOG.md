@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Module and function selection uses the arrow keys.** `h`/`j`/`k`/`l` no
+  longer move those lists. The controls row and the `?` help show `←/→` and
+  `↑/↓`.
+
+- **The controls box no longer repeats the current page.** The header tabs already
+  show Overview, Priorities, Prompt, and Claims. That row appears only for a
+  search or an action message.
+
 - **Tab moves between pages.** The key was dropped when the console delivered it
   as a control character, so Overview, Priorities, Prompt, and Claims did not
   change. Shift+Tab moves the other way. `1`–`4` still jump directly.
