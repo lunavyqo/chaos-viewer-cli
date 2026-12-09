@@ -459,7 +459,7 @@ struct App {
     int detail_scroll = 0;
     int list_scroll = 0;
     MatchFilter match_filter = MatchFilter::All;
-    ModuleSort module_sort = ModuleSort::OpenDesc;
+    ModuleSort module_sort = ModuleSort::Name;
     PriorityMode priority = PriorityMode::Nearly;
     bool near_miss = true;
     bool ghidra = true;

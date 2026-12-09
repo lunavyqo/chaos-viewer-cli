@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The matched filter says `matched`.** The module title used `matches` for that
   filter.
 
+- **Modules start in name order.**
+
 - **Module and function selection uses the arrow keys.** `h`/`j`/`k`/`l` no
   longer move those lists. The controls row and the `?` help show `←/→` and
   `↑/↓`.
