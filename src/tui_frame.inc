@@ -22,6 +22,20 @@ std::optional<std::pair<std::size_t, std::size_t>> App::batch_at(const std::stri
     return std::nullopt;
 }
 
+std::string pad_field(std::string text, int width, bool right) {
+    const int used = ui::utf8_cols(text);
+    if (width <= used) {
+        return text;
+    }
+    const std::string gap(static_cast<std::size_t>(width - used), ' ');
+    if (right) {
+        text.insert(0, gap);
+    } else {
+        text.append(gap);
+    }
+    return text;
+}
+
 std::string App::frame(int rows, int cols) {
     using chaos::ui::Canvas;
     using chaos::ui::Palette;
@@ -262,6 +276,14 @@ std::string App::frame(int rows, int cols) {
     if (!body.empty() && screen == Screen::Overview && db) {
         const auto panes = chaos::ui::split_vertical_percent(body, 55);
         const auto columns = panes.empty() ? std::vector<Rect>{} : chaos::ui::split_horizontal_percent(panes[0], 28);
+        int module_name_w = 0;
+        int matched_w = 0;
+        int total_w = 0;
+        for (std::size_t index = 0; index < module_names.size(); ++index) {
+            module_name_w = std::max(module_name_w, ui::utf8_cols(module_names[index]));
+            matched_w = std::max(matched_w, static_cast<int>(std::to_string(module_aggs[index].matched).size()));
+            total_w = std::max(total_w, static_cast<int>(std::to_string(module_aggs[index].total).size()));
+        }
         std::vector<std::pair<std::string, Tone>> modules;
         for (std::size_t index = 0; index < module_names.size(); ++index) {
             const bool selected = index == module_sel;
@@ -273,7 +295,8 @@ std::string App::frame(int rows, int cols) {
             } else if (done) {
                 tone = Tone{Palette::matched, Palette::bg, false};
             }
-            modules.emplace_back(std::string(selected ? "› " : "  ") + module_names[index] + "  " + std::to_string(agg.matched) + "/" + std::to_string(agg.total),
+            modules.emplace_back(std::string(selected ? "› " : "  ") + pad_field(module_names[index], module_name_w, false) + "  " +
+                                     pad_field(std::to_string(agg.matched), matched_w, true) + "/" + pad_field(std::to_string(agg.total), total_w, true),
                                  tone);
         }
         const std::string mod_title = std::string(" Modules  (") +
@@ -284,6 +307,29 @@ std::string App::frame(int rows, int cols) {
         int module_offset = 0;
         if (!columns.empty()) {
             paint_lines(columns[0], mod_title, modules, module_sel, module_offset, border_tone);
+        }
+        auto batch_mark = [&](const std::optional<std::pair<std::size_t, std::size_t>>& member) {
+            if (!member) {
+                return std::string();
+            }
+            if (batches.size() <= 1) {
+                return "[B" + std::to_string(member->second) + "]";
+            }
+            return "[" + std::to_string(member->first) + ":" + std::to_string(member->second) + "]";
+        };
+        int name_w = 0;
+        int size_w = 0;
+        int batch_w = 0;
+        int addr_digits = 1;
+        for (const auto& id : visible) {
+            const auto* function = db->find_by_id(id);
+            if (function == nullptr) {
+                continue;
+            }
+            name_w = std::max(name_w, ui::utf8_cols(function->name));
+            size_w = std::max(size_w, ui::utf8_cols(std::to_string(function->size) + "B"));
+            batch_w = std::max(batch_w, ui::utf8_cols(batch_mark(batch_at(function->id))));
+            addr_digits = std::max(addr_digits, static_cast<int>(fmt::format("{:x}", function->addr).size()));
         }
         std::vector<std::pair<std::string, Tone>> functions;
         for (std::size_t index = 0; index < visible.size(); ++index) {
@@ -297,10 +343,11 @@ std::string App::frame(int rows, int cols) {
             const int badge_fg = function->matched ? Palette::matched : lock != locked.end() ? Palette::claim : function->div ? Palette::key : Palette::unmatched;
             const auto member = batch_at(function->id);
             std::string badge_text = std::string(selected ? "› " : "  ") + "[" + badge + "] ";
-            if (member) {
-                badge_text += batches.size() <= 1 ? "[B" + std::to_string(member->second) + "] " : "[" + std::to_string(member->first) + ":" + std::to_string(member->second) + "] ";
+            if (batch_w > 0) {
+                badge_text += pad_field(batch_mark(member), batch_w, false) + "  ";
             }
-            badge_text += function->name + "  0x" + fmt::format("{:x}", function->addr) + "  " + std::to_string(function->size) + "B";
+            badge_text += pad_field(function->name, name_w, false) + "  " + fmt::format("0x{:0{}x}", function->addr, addr_digits) + "  " +
+                          pad_field(std::to_string(function->size) + "B", size_w, true);
             Tone tone = paper;
             if (selected) {
                 tone = Tone{Palette::accent, Palette::panel, true};
@@ -332,6 +379,40 @@ std::string App::frame(int rows, int cols) {
         }
     } else if (!body.empty() && screen == Screen::Priorities && db) {
         const auto panes = chaos::ui::split_vertical_percent(body, 55);
+        auto batch_mark = [&](const std::optional<std::pair<std::size_t, std::size_t>>& member) {
+            if (!member) {
+                return std::string();
+            }
+            if (batches.size() <= 1) {
+                return "[B" + std::to_string(member->second) + "]";
+            }
+            return "[" + std::to_string(member->first) + ":" + std::to_string(member->second) + "]";
+        };
+        auto extra_of = [&](const ChaosFunction& function) {
+            if (priority == PriorityMode::Nearly) {
+                return "div=" + std::to_string(function.div.value_or(0));
+            }
+            if (priority == PriorityMode::Scaffolded) {
+                return "sim=" + fmt::format("{:.2f}", function.sim.value_or(0.0));
+            }
+            return std::to_string(function.size) + "B";
+        };
+        int module_w = 0;
+        int name_w = 0;
+        int extra_w = 0;
+        int batch_w = 0;
+        int addr_digits = 1;
+        for (const auto& id : visible) {
+            const auto* function = db->find_by_id(id);
+            if (function == nullptr) {
+                continue;
+            }
+            module_w = std::max(module_w, ui::utf8_cols(function->module));
+            name_w = std::max(name_w, ui::utf8_cols(function->name));
+            extra_w = std::max(extra_w, ui::utf8_cols(extra_of(*function)));
+            batch_w = std::max(batch_w, ui::utf8_cols(batch_mark(batch_at(function->id))));
+            addr_digits = std::max(addr_digits, static_cast<int>(fmt::format("{:x}", function->addr).size()));
+        }
         std::vector<std::pair<std::string, Tone>> lines;
         for (std::size_t index = 0; index < visible.size(); ++index) {
             const auto* function = db->find_by_id(visible[index]);
@@ -340,19 +421,12 @@ std::string App::frame(int rows, int cols) {
             }
             const bool selected = index == list_sel;
             const auto member = batch_at(function->id);
-            std::string extra;
-            if (priority == PriorityMode::Nearly) {
-                extra = "div=" + std::to_string(function->div.value_or(0));
-            } else if (priority == PriorityMode::Scaffolded) {
-                extra = "sim=" + fmt::format("{:.2f}", function->sim.value_or(0.0));
-            } else {
-                extra = std::to_string(function->size) + "B";
-            }
             std::string line = std::string(selected ? "› " : "  ");
-            if (member) {
-                line += batches.size() <= 1 ? "[B" + std::to_string(member->second) + "] " : "[" + std::to_string(member->first) + ":" + std::to_string(member->second) + "] ";
+            if (batch_w > 0) {
+                line += pad_field(batch_mark(member), batch_w, false) + "  ";
             }
-            line += function->module + "  " + function->name + "  0x" + fmt::format("{:x}", function->addr) + "  " + extra;
+            line += pad_field(function->module, module_w, false) + "  " + pad_field(function->name, name_w, false) + "  " +
+                    fmt::format("0x{:0{}x}", function->addr, addr_digits) + "  " + pad_field(extra_of(*function), extra_w, true);
             Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : member ? Tone{Palette::batch, Palette::bg, true} : paper;
             lines.emplace_back(std::move(line), tone);
         }

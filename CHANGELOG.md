@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The Detail title is `Detail`.**
 
+- **List columns line up.** Each column is as wide as the longest value in that list, so a longer name, address, or size widens the column for every row.
+
 - **The matched filter says `matched`.** The module title used `matches` for that
   filter.
 
