@@ -26,11 +26,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompts, claims, and agent launch keep the same behavior. Windows HTTP uses
   WinHTTP; other platforms use libcurl.
 
+### Removed
+
+- **C++ migrate.** There is no Match / C++ migrate switch, no
+  `lagoon-cpp-migrate` template, and no `lagoon list --priority cpp-phase1`.
+  Overview and Priorities show the match lists. The match prompt stays
+  `lagoon`.
+
+- **Saved projects.** There is no projects hub, `p` key, `lagoon projects`, or
+  `--project`. `tools/bin/lagoon` loads the atlas in the checkout that contains
+  that binary (`data/lagoon-db.json`, then `lagoon-db.json`, then
+  `docs/lagoon-db.json`, walking up from the executable and then the current
+  directory). That checkout is the one agents use. `--input` and `--repo` still
+  override the file. `LAGOON_LOCAL_REPO` still overrides the checkout.
+
+- **Project conventions.** There is no `default` / `experimental` switch or `v`
+  key. `lagoon-experimental` still selects the `lagoon` prompt.
+
+- **Tools page.** The card catalog and `5` are gone. Pages are Overview,
+  Priorities, Prompt, and Claims.
+
 ### Fixed
+
+- **The matched filter says `matched`.** The module title used `matches` for that
+  filter.
+
+- **Modules start in name order.**
+
+- **Unmatched module sorts name the count.** `most unmatched` and `fewest
+  unmatched` replace `worst` and `best`.
+
+- **Module and function selection uses the arrow keys.** `h`/`j`/`k`/`l` no
+  longer move those lists. The controls row and the `?` help show `←/→` and
+  `↑/↓`.
+
+- **The controls box no longer repeats the current page.** The header tabs already
+  show Overview, Priorities, Prompt, and Claims. That row appears only for a
+  search or an action message.
+
+- **Tab moves between pages.** The key was dropped when the console delivered it
+  as a control character, so Overview, Priorities, Prompt, and Claims did not
+  change. Shift+Tab moves the other way. `1`–`4` still jump directly.
+
+- **The TUI follows the window size.** Resizing redraws immediately. The
+  screen clear and the window background use the same color, so the new area
+  is not the terminal's default background.
 
 - **The TUI uses the Rust layout again.** A loaded atlas shows a stats header,
   a module column beside the functions for that module, and a detail pane under
-  both. Priorities, Prompt, Claims, Tools, and the projects hub use the same
+  both. Priorities, Prompt, and Claims use the same
   bordered header and footer. `c` copies a prompt only when the active batch
   has functions. Enter on Priorities returns to that function on Overview.
 

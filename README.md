@@ -32,18 +32,14 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
 
 ## Features
 
-- Load atlas data from a local path, raw JSON URL, or GitHub repo (probes the same
-  locations as the web viewer); **multiple saved projects** with switch / resume
-  and per-project **conventions** (`default` full tracking; `experimental` is an alias)
+- Load the atlas in the current checkout (`data/lagoon-db.json`, then
+  `lagoon-db.json`, then `docs/lagoon-db.json`), or a path, raw JSON URL, or
+  GitHub repo
 - Overview: modules + functions on top, **detail pane** underneath; **`m`**
   filters all / unmatched only / matched only; **`s`** sorts modules (name,
-  worst/best by unmatched left, most functions, most bytes)
-- **Tools page (`5`)**: card catalog of typical decomp instruments (what each
-  does / changes); ★ when found under project `local_repo`. Hex-Rays: live IDA
-  MCP on the launched agent **and** optional `hexrays_out/` dumps ([docs](docs/hexrays-mcp.md))
-- Priority lists (Match mode): nearly done, best scaffolded, biggest / smallest
-- **Work mode `Shift+w`**: Match vs **C++ migrate** (Phase 1 layout-free via
-  `langmode_audit.py`) — Overview + Priorities both follow the mode
+  most unmatched, fewest unmatched, most functions, most bytes). Name is the
+  default.
+- Priority lists: nearly done, best scaffolded, biggest / smallest
 - Prompt builder with **mass batcher** (multiple slots of max 16; **`,`**/**`.`**
   switch; **`+`** new empty batch; overflow auto-opens batch 2+), clipboard copy
   of the active slot,
@@ -51,9 +47,8 @@ Unpack and put `lagoon` (or `lagoon.exe`) on your `PATH`.
   one separate terminal window per non-empty batch (set `local_repo` per
   project; default agent configurable), and **`Shift+b`** clear active batch;
   **multiple templates** (built-in `lagoon` = match + provenance /
-  attempt tree; `lagoon-experimental` is an alias; **`lagoon-cpp-migrate`** =
-  readable C++ remake per the decomp runbook; user TOML under
-  `~/.config/lagoon/templates`)
+  attempt tree; user TOML under `~/.config/lagoon/templates`). Prompt `h` can attach Hex-Rays or Ghidra
+  dumps ([docs](docs/hexrays-mcp.md))
 - Optional **pluggable claims** coordination: any HTTP coordinator via
   `project.claimsApi` (sm64ds uses tangos.dev) + `CLAIMS.md` merge; TUI can
   **sign in / try-lock / renew / release** like the web viewer (`L` selected,
@@ -75,19 +70,11 @@ cmake --build --preset release
 ## Usage
 
 ```bash
-# Interactive TUI (default)
+# Interactive TUI. tools/bin/lagoon uses the atlas in that checkout.
 lagoon
 lagoon --input path/to/lagoon-db.json
 lagoon --input https://example.com/lagoon-db.json
 lagoon --repo https://github.com/you/your-decomp
-
-# Multi-repo profiles (saved under ~/.config/lagoon/projects.toml)
-lagoon projects add sm64ds --source https://github.com/you/sm64ds-decomp --use-now
-# Local decomp checkout for Grok launch (g in TUI) — independent of atlas URL
-lagoon projects local-repo sm64ds ~/path/to/sm64ds-decomp
-lagoon projects list
-lagoon --project sm64ds
-# TUI: p opens the projects hub; active project resumes on next launch
 
 # Non-interactive
 lagoon generate --asm path/to/asm
@@ -99,8 +86,7 @@ lagoon templates list
 lagoon templates default short
 ```
 
-Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md).
-C++ migrate / Phase 1: [`docs/cpp-migrate.md`](docs/cpp-migrate.md). In the
+Prompt templates: [`docs/prompt-templates.md`](docs/prompt-templates.md). In the
 TUI Prompt page: **`t`** cycles, **`n`** new template, **`e`** edit current
 user template (`$EDITOR`/`nano`), **`Shift+t`** sets the default. For
 match provenance, **`m`** opens the model picker; **`y`** / **`w`**

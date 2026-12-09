@@ -6,9 +6,8 @@ pick them in the TUI and set a default.
 | Built-in id | When to use |
 |-------------|-------------|
 | **`lagoon`** | **Default stock** — match task + **`author`** + **`matchProvenance`** + MATCH_RESULT attempt tree |
-| **`lagoon-experimental`** | **Alias** of `lagoon` |
 
-Both built-ins render the same body. Custom user templates are never auto-switched.
+Older ids `lagoon-experimental`, `chaos-experimental`, and `chaos-viewer` select `lagoon`. Custom user templates are never auto-switched.
 
 ## Where files live
 
@@ -74,12 +73,6 @@ provenance_harness = "grok-build"
 
 `lagoon prompt` also reads these values when rendering stock templates.
 
-Built-in **`lagoon-cpp-migrate`** is for **already-matched** C++ language-mode
-cleanup (review runbook, idiomatic readable C++, byte-match). See
-[`cpp-migrate.md`](cpp-migrate.md). Toggle work mode with **`Shift+w`**
-(Overview + Priorities switch together); Prompt **`t`** can still select the
-template manually.
-
 **Compiler / verify are not hard-coded in the CLI.** They come from the atlas
 `project` block, with `local_repo`’s `tools/lagoon.config.json` overlaying
 non-empty fields when present. Update that JSON (or regenerate the atlas) when
@@ -130,17 +123,13 @@ Supported CLIs (interactive TUI in a **separate terminal**):
 | **OpenCode** | `opencode` | `cd <repo> && opencode --auto --prompt "<bootstrap>"` (IDA MCP via `~/.config/opencode/opencode.json`) |
 | **Antigravity** | `agy` | `agy --add-dir <repo> --prompt-interactive "<bootstrap>"` |
 
-Set the **local decomp path** so tools run in the right tree:
+Run lagoon from the checkout so tools edit that tree. `LAGOON_LOCAL_REPO` overrides it.
 
-```bash
-lagoon projects local-repo <id> /path/to/your-decomp
-```
+Resolution order for the agent cwd:
 
-Resolution order for repo cwd + prompt preamble:
-
-1. Profile `local_repo` in `projects.toml`
-2. `grok_default_repo` in `config.toml` (shared fallback name)
-3. Heuristic from a **local** atlas path (not GitHub URLs)
+1. `LAGOON_LOCAL_REPO`
+2. The checkout that holds the local atlas (`data/` and `docs/` count as inside the checkout)
+3. `grok_default_repo` in `config.toml`
 
 Optional keys in `~/.config/lagoon/config.toml`:
 

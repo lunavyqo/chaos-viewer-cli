@@ -35,8 +35,9 @@ std::string App::frame(int rows, int cols) {
     const Tone border_tone{Palette::border, Palette::bg, false};
     canvas.fill(Rect{0, 0, cols, rows}, paper);
 
-    const int header_h = db && screen != Screen::Setup ? 4 : 3;
-    const int footer_h = 5;
+    const int header_h = db ? 4 : 3;
+    const bool show_status = searching || !status.empty();
+    const int footer_h = show_status ? 5 : 4;
     int body_h = rows - header_h - footer_h;
     if (body_h < 1) {
         body_h = 1;
@@ -45,39 +46,23 @@ std::string App::frame(int rows, int cols) {
     const Rect footer{0, std::max(rows - footer_h, header.h), cols, std::min(footer_h, rows)};
     const Rect body{0, header.h, cols, std::max(0, footer.y - header.h)};
 
-    auto project_label = [&]() {
-        const std::string atlas = db ? db->project_name() : "lagoon";
-        std::string conv = "default";
-        if (projects.active_id) {
-            if (const auto* profile = projects.get(*projects.active_id)) {
-                conv = convention_label(profile->convention);
-                if (*projects.active_id != atlas) {
-                    return atlas + " [" + *projects.active_id + "/" + conv + "]";
-                }
-                return *projects.active_id + " [" + conv + "]";
-            }
-        }
-        return atlas + " [" + conv + "]";
-    };
-
     const Rect header_inner = canvas.box(header, "", border_tone, paper);
     if (!header_inner.empty()) {
-        std::string title = " lagoon  ·  projects hub  ·  press ? for help";
-        if (db && screen != Screen::Setup) {
-            const char* mode = work == WorkMode::Match ? "MATCH" : "CPP";
+        std::string title = " lagoon  ·  press ? for help";
+        if (db) {
             const std::string generated = db->generated_at.empty() ? "—" : db->generated_at;
-            title = " lagoon  ·  " + project_label() + "  ·  mode:" + mode + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
+            title = " lagoon  ·  " + db->project_name() + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
                     std::to_string(db->stats.total_functions) + " fn (" + format_pct(db->stats.matched_functions, db->stats.total_functions) + "%)  ·  " +
                     std::to_string(db->stats.matched_bytes) + "/" + std::to_string(db->stats.total_bytes) + " B (" +
-                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated + "  ·  S-w · p";
+                    format_pct(db->stats.matched_bytes, db->stats.total_bytes) + "%)  ·  batch " + batch_summary() + "  ·  gen " + generated;
         }
         canvas.row(header_inner.x, header_inner.y, header_inner.w, title, accent);
-        if (db && screen != Screen::Setup && header_inner.h > 1) {
+        if (db && header_inner.h > 1) {
             canvas.row(header_inner.x, header_inner.y + 1, header_inner.w, "", paper);
-            const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims", "5 Tools"};
-            const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims, Screen::Tools};
+            const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims"};
+            const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
             int x = header_inner.x + 1;
-            for (int index = 0; index < 5; ++index) {
+            for (int index = 0; index < 4; ++index) {
                 const bool active = screen == pages_id[index];
                 const std::string label = active ? std::string("[") + pages[index] + "]" : std::string(" ") + pages[index] + " ";
                 const Tone tone = active ? Tone{Palette::bg, Palette::accent, true} : muted;
@@ -126,7 +111,7 @@ std::string App::frame(int rows, int cols) {
     auto detail_of = [&](const ChaosFunction* function) {
         std::vector<std::string> lines;
         if (function == nullptr) {
-            lines.emplace_back("No function selected. Move with j/k in the list above.");
+            lines.emplace_back("No function selected. Move with ↑/↓ in the list above.");
             return lines;
         }
         const auto lock = locked.find(function->id);
@@ -146,13 +131,7 @@ std::string App::frame(int rows, int cols) {
         if (function->author) {
             lines.push_back("author: " + *function->author);
         }
-        Convention convention = Convention::Default;
-        if (projects.active_id) {
-            if (const auto* profile = projects.get(*projects.active_id)) {
-                convention = profile->convention;
-            }
-        }
-        for (const auto& line : Tracking::provenance_detail_lines(convention, *function)) {
+        for (const auto& line : provenance_lines(*function)) {
             lines.push_back(line);
         }
         if (!attempt_log_loaded) {
@@ -284,43 +263,7 @@ std::string App::frame(int rows, int cols) {
         }
     };
 
-    if (!body.empty() && screen == Screen::Setup) {
-        std::string title = " Projects  ·  active: " + (projects.active_id ? *projects.active_id : std::string("(none)")) + "  ·  p anytime ";
-        if (delete_confirm && project_sel < projects.projects.size()) {
-            title = " Delete '" + projects.projects[project_sel].id + "'?  y confirm · n/esc cancel ";
-        } else if (repo_edit) {
-            title = " Local decomp path: " + edit + "_ ";
-        }
-        const Rect inner = canvas.box(body, title, border_tone, paper);
-        if (!inner.empty()) {
-            const auto parts = chaos::ui::split_vertical(inner, {-1, 3});
-            const Rect list_area = parts.empty() ? inner : parts[0];
-            const Rect list_inner = canvas.box(list_area, setup_focus_list ? " Saved projects  [focused]  j/k enter v=convention r=path d " : " Saved projects ",
-                                               border_tone, paper);
-            if (projects.projects.empty()) {
-                canvas.text(list_inner.x, list_inner.y, "  (none yet — type a source below, enter to load, s to save)", muted, list_inner.w);
-            }
-            for (std::size_t index = 0; index < projects.projects.size() && static_cast<int>(index) < list_inner.h; ++index) {
-                const auto& profile = projects.projects[index];
-                const bool selected = index == project_sel;
-                const bool active = projects.active_id && *projects.active_id == profile.id;
-                const Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : paper;
-                const std::string local = profile.local_repo ? "  · local:" + *profile.local_repo : "  · local:(unset)";
-                const std::string line = std::string(selected ? "› " : "  ") + (active ? "* " : "  ") + profile.id + "  [" + convention_label(profile.convention) +
-                                         "]  " + profile.source + local;
-                canvas.row(list_inner.x, list_inner.y + static_cast<int>(index), list_inner.w, line, tone);
-            }
-            if (parts.size() > 1) {
-                const std::string help_line = delete_confirm ? "y = permanently remove this saved profile · n or esc = keep it"
-                                                              : repo_edit ? "Type a path · enter save · empty + enter clears · esc cancel"
-                                                                           : "j/k list · enter load · v convention · r local path · Shift+s save · d delete · q quit";
-                canvas.text(parts[1].x, parts[1].y, help_line, muted, parts[1].w);
-            }
-            if (!projects.load_error.empty()) {
-                canvas.text(inner.x, inner.y, projects.load_error, Tone{Palette::error, Palette::bg, true}, inner.w);
-            }
-        }
-    } else if (!body.empty() && screen == Screen::Overview && db) {
+    if (!body.empty() && screen == Screen::Overview && db) {
         const auto panes = chaos::ui::split_vertical_percent(body, 55);
         const auto columns = panes.empty() ? std::vector<Rect>{} : chaos::ui::split_horizontal_percent(panes[0], 28);
         std::vector<std::pair<std::string, Tone>> modules;
@@ -337,12 +280,11 @@ std::string App::frame(int rows, int cols) {
             modules.emplace_back(std::string(selected ? "› " : "  ") + module_names[index] + "  " + std::to_string(agg.matched) + "/" + std::to_string(agg.total),
                                  tone);
         }
-        const std::string mod_title = work == WorkMode::CppMigrate ? std::string(" Modules  [CPP layout-free · ") + module_sort_short(module_sort) + " · s/h/l · S-w] "
-                                                                    : std::string(" Modules  (") +
-                                                                          (match_filter == MatchFilter::Matched     ? "matches · "
-                                                                           : match_filter == MatchFilter::Unmatched ? "unmatched · "
-                                                                                                                    : "all · ") +
-                                                                          module_sort_short(module_sort) + " · s/h/l · S-w mode) ";
+        const std::string mod_title = std::string(" Modules  (") +
+                                      (match_filter == MatchFilter::Matched       ? "matched · "
+                                       : match_filter == MatchFilter::Unmatched ? "unmatched · "
+                                                                                : "all · ") +
+                                      module_sort_short(module_sort) + " · s · ←/→) ";
         int module_offset = 0;
         if (!columns.empty()) {
             paint_lines(columns[0], mod_title, modules, module_sel, module_offset, border_tone);
@@ -383,12 +325,9 @@ std::string App::frame(int rows, int cols) {
                 }
             }
         }
-        const std::string filter = work == WorkMode::CppMigrate ? "layout-free"
-                                   : match_filter == MatchFilter::Matched     ? "matched"
-                                   : match_filter == MatchFilter::Unmatched   ? "unmatched"
-                                                                              : "all";
-        const std::string fn_title = " Functions (" + std::to_string(visible.size()) + ") · [" + std::string(work == WorkMode::Match ? "MATCH" : "CPP") + "] " + filter +
-                                     " · batch " + batch_summary() + " (" + std::to_string(batched_here) + " here) · S-w · b · ,/. ";
+        const std::string filter = match_filter == MatchFilter::Matched ? "matched" : match_filter == MatchFilter::Unmatched ? "unmatched" : "all";
+        const std::string fn_title = " Functions (" + std::to_string(visible.size()) + ") · " + filter + " · batch " + batch_summary() + " (" +
+                                     std::to_string(batched_here) + " here) · b · ,/. ";
         if (columns.size() > 1) {
             paint_lines(columns[1], fn_title, functions, list_sel, list_scroll, border_tone);
         }
@@ -406,9 +345,7 @@ std::string App::frame(int rows, int cols) {
             const bool selected = index == list_sel;
             const auto member = batch_at(function->id);
             std::string extra;
-            if (work == WorkMode::CppMigrate) {
-                extra = std::to_string(function->size) + "B · migrate";
-            } else if (priority == PriorityMode::Nearly) {
+            if (priority == PriorityMode::Nearly) {
                 extra = "div=" + std::to_string(function->div.value_or(0));
             } else if (priority == PriorityMode::Scaffolded) {
                 extra = "sim=" + fmt::format("{:.2f}", function->sim.value_or(0.0));
@@ -423,11 +360,8 @@ std::string App::frame(int rows, int cols) {
             Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : member ? Tone{Palette::batch, Palette::bg, true} : paper;
             lines.emplace_back(std::move(line), tone);
         }
-        const std::string title = work == WorkMode::CppMigrate
-                                      ? " C++ migrate · " + std::string(cpp_migrate_sort_label(cpp_sort)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " +
-                                            batch_summary() + "  ·  n sort · S-w · enter · b · pgup "
-                                      : " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() +
-                                            "  ·  n cycle · S-w mode · enter · b · pgup ";
+        const std::string title = " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() +
+                                  "  ·  n cycle · enter · b · pgup ";
         if (!panes.empty()) {
             paint_lines(panes[0], title, lines, list_sel, list_scroll, border_tone);
         }
@@ -499,70 +433,8 @@ std::string App::frame(int rows, int cols) {
         for (int row = 0; row < inner.h; ++row) {
             canvas.row(inner.x, inner.y + row, inner.w, static_cast<std::size_t>(row) < lines.size() ? lines[static_cast<std::size_t>(row)] : std::string(), paper);
         }
-    } else if (!body.empty() && screen == Screen::Tools) {
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        const auto& cards = tool_cards();
-        const std::string filter = tools_filter == ToolsFilter::All ? "all" : tool_category_label(tool_category);
-        const Rect inner = canvas.box(body, " Tools  ·  " + filter + "  ·  n filter  ·  * in local_repo ", border_tone, paper);
-        if (!inner.empty()) {
-            const std::string repo_line = local_repo ? "local_repo: " + *local_repo : "local_repo: (not set — project hub r · cards still show catalog)";
-            canvas.row(inner.x, inner.y, inner.w, repo_line, muted);
-            if (indices.empty()) {
-                canvas.text(inner.x, inner.y + 1, "No tools in this filter.", muted, inner.w);
-            } else {
-                if (tool_sel >= indices.size()) {
-                    tool_sel = indices.size() - 1;
-                }
-                constexpr int card_h = 7;
-                const int rows_fit = std::max(1, (inner.h - 1) / card_h);
-                const int total_rows = static_cast<int>((indices.size() + 1) / 2);
-                int row_off = static_cast<int>(tool_sel / 2);
-                if (row_off > total_rows - rows_fit) {
-                    row_off = std::max(0, total_rows - rows_fit);
-                }
-                if (static_cast<int>(tool_sel / 2) < row_off) {
-                    row_off = static_cast<int>(tool_sel / 2);
-                }
-                const Rect grid{inner.x, inner.y + 1, inner.w, std::max(0, inner.h - 1)};
-                for (int row = 0; row < rows_fit; ++row) {
-                    for (int col = 0; col < 2; ++col) {
-                        const std::size_t visible_index = static_cast<std::size_t>((row_off + row) * 2 + col);
-                        if (visible_index >= indices.size()) {
-                            continue;
-                        }
-                        const auto& card = cards[indices[visible_index]];
-                        const bool selected = visible_index == tool_sel;
-                        std::optional<std::filesystem::path> repo_path;
-                        if (local_repo) {
-                            repo_path = path_from_utf8(*local_repo);
-                        }
-                        const bool present = repo_path && tool_present(*repo_path, card);
-                        const Tone frame = selected ? Tone{Palette::accent, Palette::bg, false} : present ? Tone{Palette::matched, Palette::bg, false} : border_tone;
-                        const int card_w = grid.w / 2;
-                        const Rect card_area{grid.x + col * card_w, grid.y + row * card_h, col == 0 ? card_w : grid.w - card_w, card_h};
-                        const std::string card_title = std::string(present ? " * " : "   ") + card.name + " · " + tool_category_label(card.category) + " ";
-                        const Rect card_inner = canvas.box(card_area, card_title, frame, Tone{Palette::text, Palette::panel, false});
-                        const Tone body_tone{selected ? Palette::text : Palette::text, Palette::panel, selected};
-                        canvas.row(card_inner.x, card_inner.y, card_inner.w, card.summary, body_tone);
-                        if (card_inner.h > 1) {
-                            canvas.row(card_inner.x, card_inner.y + 1, card_inner.w, std::string("changes: ") + card.changes, Tone{Palette::muted, Palette::panel, false});
-                        }
-                        if (card_inner.h > 2) {
-                            std::string found = card.detect0 != nullptr ? card.detect0 : "—";
-                            if (repo_path) {
-                                if (const auto path = tool_found_path(*repo_path, card)) {
-                                    found = path_to_utf8(*path);
-                                }
-                            }
-                            canvas.row(card_inner.x, card_inner.y + 2, card_inner.w, (present ? "present  " : "missing  ") + found,
-                                       Tone{present ? Palette::matched : Palette::muted, Palette::panel, false});
-                        }
-                    }
-                }
-            }
-        }
     } else if (!body.empty()) {
-        canvas.text(body.x + 1, body.y + 1, db ? "No functions in this view" : "Load a project with p", muted, body.w - 2);
+        canvas.text(body.x + 1, body.y + 1, "No functions in this view", muted, body.w - 2);
     }
 
     const Rect foot_inner = canvas.box(footer, " controls ", border_tone, Tone{Palette::text, Palette::panel, false});
@@ -572,7 +444,11 @@ std::string App::frame(int rows, int cols) {
                    Tone{bad ? Palette::error : Palette::text, Palette::panel, bad});
     };
     if (!foot_inner.empty()) {
-        paint_status(foot_inner.y);
+        int hint_row = foot_inner.y;
+        if (show_status) {
+            paint_status(hint_row);
+            ++hint_row;
+        }
         struct Hint {
             const char* key;
             const char* action;
@@ -583,22 +459,18 @@ std::string App::frame(int rows, int cols) {
             global = {{"j/k", "select agent"}, {"enter", "launch"}, {"d", "set default"}, {"esc", "close"}};
         } else if (model_picker) {
             global = {{"j/k", "select model"}, {"enter", "use model"}, {"esc", "close"}};
-        } else if (screen == Screen::Setup) {
-            global = {{"j/k", "list"}, {"enter", "load"}, {"v", "convention"}, {"r", "local repo"}, {"S-s", "save profile"}, {"d", "delete"}, {"q", "quit"}};
         } else if (searching) {
             global = {{"type", "filter"}, {"enter", "apply"}, {"esc", "cancel search"}};
         } else {
-            global = {{"tab/1-5", "screens"}, {"p", "projects"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
+            global = {{"tab/1-4", "screens"}, {"u", "update progress"}, {"?", "help"}, {"q", "quit"}};
             if (screen == Screen::Overview) {
-                context = {{"j/k", "fn"}, {"h/l", "mod"}, {"S-w", "mode"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
+                context = {{"↑/↓", "fn"}, {"←/→", "mod"}, {"m/s", "filter/sort"}, {"/", "search"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}};
             } else if (screen == Screen::Priorities) {
-                context = {{"j/k", "move"}, {"S-w", "mode"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
+                context = {{"↑/↓", "move"}, {"n", "list"}, {"enter", "overview"}, {"b", "batch"}, {",/.+", "slots"}, {"S-b", "clear-all"}, {"pgup", "detail"}};
             } else if (screen == Screen::Prompt) {
                 context = {{"j/k", "scroll"}, {"a", "add note"}, {"t", "template"}, {"m", "model"}, {"d/h", "drafts"}, {"c", "copy"}, {"g", "launch"}, {"S-g", "agents"}};
             } else if (screen == Screen::Claims) {
                 context = {{"i/o", "sign in/out"}, {"L", "claim sel"}, {"A", "claim all"}, {"y/x", "renew/release"}, {"r", "refresh"}};
-            } else if (screen == Screen::Tools) {
-                context = {{"j/k", "cards"}, {"h/l", "column"}, {"n", "filter"}, {"r", "rescan"}};
             }
         }
         auto paint_hints = [&](int y, const std::vector<Hint>& hints) {
@@ -607,7 +479,9 @@ std::string App::frame(int rows, int cols) {
                 const std::string key = hints[index].key;
                 const std::string action = hints[index].action;
                 const int sep = index == 0 ? 0 : 2;
-                const int piece = sep + static_cast<int>(key.size()) + 1 + static_cast<int>(action.size());
+                const int key_cols = chaos::ui::utf8_cols(key);
+                const int action_cols = chaos::ui::utf8_cols(action);
+                const int piece = sep + key_cols + 1 + action_cols;
                 if (used + piece > foot_inner.w) {
                     canvas.text(foot_inner.x + used, y, "  …?", muted, foot_inner.w - used);
                     break;
@@ -617,19 +491,20 @@ std::string App::frame(int rows, int cols) {
                     used += sep;
                 }
                 canvas.text(foot_inner.x + used, y, key, Tone{Palette::key, Palette::panel, true}, foot_inner.w - used);
-                used += static_cast<int>(key.size());
+                used += key_cols;
                 canvas.text(foot_inner.x + used, y, " " + action, Tone{Palette::text, Palette::panel, false}, foot_inner.w - used);
-                used += 1 + static_cast<int>(action.size());
+                used += 1 + action_cols;
             }
         };
-        if (foot_inner.h > 1) {
-            paint_hints(foot_inner.y + 1, global);
+        if (hint_row < foot_inner.y + foot_inner.h) {
+            paint_hints(hint_row, global);
+            ++hint_row;
         }
-        if (foot_inner.h > 2) {
+        if (hint_row < foot_inner.y + foot_inner.h) {
             if (context.empty()) {
-                canvas.row(foot_inner.x, foot_inner.y + 2, foot_inner.w, "this screen · (see ? for full map)", muted);
+                canvas.row(foot_inner.x, hint_row, foot_inner.w, "this screen · (see ? for full map)", muted);
             } else {
-                paint_hints(foot_inner.y + 2, context);
+                paint_hints(hint_row, context);
             }
         }
     }
@@ -671,22 +546,21 @@ std::string App::frame(int rows, int cols) {
             "  ?           toggle this help",
             "  q           quit",
             "  tab / S-tab next / previous screen",
-            "  1 2 3 4 5   Overview · Priorities · Prompt · Claims · Tools",
-            "  p           projects hub",
+            "  1 2 3 4     Overview · Priorities · Prompt · Claims",
             "  u           update the atlas",
             "  b           add/remove the selected function (max 16 per batch)",
             "  , / .       previous / next batch slot",
             "  +           new empty batch",
             "  Shift+b     clear every batch",
             "  c           copy the active batch prompt",
-            "  Shift+w     Match ↔ C++ migrate",
             "",
             "OVERVIEW",
-            "  h/l         modules     j/k functions",
+            "  ←/→         modules     ↑/↓ functions",
             "  m           match filter     s module sort     / search",
             "  pgup/pgdn   scroll the detail pane     [ / ] one line",
             "",
             "PRIORITIES",
+            "  ↑/↓         move the list",
             "  n           cycle the list     enter jump back to that function",
             "",
             "PROMPT",

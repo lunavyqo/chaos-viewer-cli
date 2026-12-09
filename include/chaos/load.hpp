@@ -5,6 +5,7 @@
 #include "chaos/result.hpp"
 #include "chaos/schema.hpp"
 
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -36,6 +37,21 @@ struct LoadRequest {
 };
 
 [[nodiscard]] Result<std::pair<ChaosDb, DataSource>> load_lagoon_db(const HttpClient& client, const LoadRequest& request);
+
+inline constexpr const char* missing_atlas_message =
+    "no lagoon-db.json next to lagoon (looked beside the executable and the current directory for data/lagoon-db.json, lagoon-db.json, and docs/lagoon-db.json)";
+
+// data/lagoon-db.json, then lagoon-db.json, then docs/lagoon-db.json under root.
+[[nodiscard]] std::optional<std::filesystem::path> find_local_atlas(const std::filesystem::path& root);
+
+// Same search, starting at this directory and walking up toward the filesystem root.
+[[nodiscard]] std::optional<std::filesystem::path> find_local_atlas_above(const std::filesystem::path& start);
+
+// The atlas beside this binary (tools/bin/lagoon lives in the checkout), then beside the current directory.
+[[nodiscard]] std::optional<std::filesystem::path> find_project_atlas();
+
+// The checkout that owns an atlas file. data/ and docs/ sit one level down.
+[[nodiscard]] std::filesystem::path checkout_for_atlas(const std::filesystem::path& atlas);
 
 class DetailCache {
 public:

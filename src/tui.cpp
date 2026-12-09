@@ -5,17 +5,12 @@
 #include "chaos/attempts.hpp"
 #include "chaos/claims.hpp"
 #include "chaos/clipboard.hpp"
-#include "chaos/conventions.hpp"
-#include "chaos/cpp_migrate.hpp"
-#include "chaos/langmode.hpp"
 #include "chaos/launch.hpp"
 #include "chaos/load.hpp"
 #include "chaos/modules.hpp"
 #include "chaos/prioritize.hpp"
-#include "chaos/projects.hpp"
 #include "chaos/prompt.hpp"
 #include "chaos/templates.hpp"
-#include "chaos/tools.hpp"
 #include "chaos/util.hpp"
 
 #include <fmt/format.h>
@@ -36,43 +31,26 @@
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <cerrno>
+#include <csignal>
 #endif
 
 namespace chaos {
 namespace {
 
-enum class Screen { Setup, Overview, Priorities, Prompt, Claims, Tools };
-enum class WorkMode { Match, CppMigrate };
+enum class Screen { Overview, Priorities, Prompt, Claims };
 enum class MatchFilter { All, Unmatched, Matched };
-enum class ToolsFilter { All, Category };
 
 struct Key {
-    enum class Code { Char, Up, Down, Left, Right, Enter, Esc, Backspace, Tab, BackTab, PageUp, PageDown, Home, End, None };
+    enum class Code { Char, Up, Down, Left, Right, Enter, Esc, Backspace, Tab, BackTab, PageUp, PageDown, Home, End, Resize, None };
     Code code = Code::None;
     char ch = 0;
     bool shift = false;
     bool ctrl = false;
 };
 
-const char* screen_name(Screen screen) {
-    switch (screen) {
-    case Screen::Setup:
-        return "Setup";
-    case Screen::Overview:
-        return "Overview";
-    case Screen::Priorities:
-        return "Priorities";
-    case Screen::Prompt:
-        return "Prompt";
-    case Screen::Claims:
-        return "Claims";
-    case Screen::Tools:
-        return "Tools";
-    }
-    return "Setup";
-}
-
-Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims, Screen::Tools};
+constexpr Screen loaded_screens[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
+constexpr int loaded_screen_count = static_cast<int>(sizeof(loaded_screens) / sizeof(loaded_screens[0]));
 
 class Terminal {
 public:
@@ -101,8 +79,15 @@ private:
     DWORD output_mode_ = 0;
 #else
     termios original_{};
+    struct sigaction previous_winch_{};
 #endif
 };
+
+#ifndef _WIN32
+volatile std::sig_atomic_t window_resized = 0;
+
+void note_window_resized(int) { window_resized = 1; }
+#endif
 
 void Terminal::refresh_size() {
 #ifdef _WIN32
@@ -139,9 +124,12 @@ void Terminal::open() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     SetConsoleMode(output_, output_mode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT);
+    // Virtual-terminal input turns Tab into a bare control character and drops the
+    // virtual key. Page switches need VK_TAB, so leave that mode off.
+    SetConsoleMode(input_, ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS);
     DWORD written = 0;
-    const char* enter = "\033[?1049h\033[?25l";
+    // 234 is #1c1c1c. OSC 11 paints the window padding, which SGR cannot reach.
+    const char* enter = "\033[?1049h\033[?25l\033]11;#1c1c1c\a";
     WriteFile(output_, enter, static_cast<DWORD>(std::char_traits<char>::length(enter)), &written, nullptr);
 #else
     if (!isatty(STDIN_FILENO) || tcgetattr(STDIN_FILENO, &original_) != 0) {
@@ -154,7 +142,12 @@ void Terminal::open() {
     if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) {
         return;
     }
-    std::cout << "\033[?1049h\033[?25l" << std::flush;
+    struct sigaction action{};
+    action.sa_handler = note_window_resized;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    sigaction(SIGWINCH, &action, &previous_winch_);
+    std::cout << "\033[?1049h\033[?25l\033]11;#1c1c1c\a" << std::flush;
 #endif
     ok_ = true;
     refresh_size();
@@ -166,12 +159,13 @@ void Terminal::close() {
     }
 #ifdef _WIN32
     DWORD written = 0;
-    const char* leave = "\033[0m\033[?25h\033[?1049l";
+    const char* leave = "\033[0m\033[?25h\033[?1049l\033]111\a";
     WriteFile(output_, leave, static_cast<DWORD>(std::char_traits<char>::length(leave)), &written, nullptr);
     SetConsoleMode(input_, input_mode_);
     SetConsoleMode(output_, output_mode_);
 #else
-    std::cout << "\033[0m\033[?25h\033[?1049l" << std::flush;
+    std::cout << "\033[0m\033[?25h\033[?1049l\033]111\a" << std::flush;
+    sigaction(SIGWINCH, &previous_winch_, nullptr);
     tcsetattr(STDIN_FILENO, TCSANOW, &original_);
 #endif
     ok_ = false;
@@ -190,9 +184,39 @@ Key Terminal::read_key() {
     Key key;
 #ifdef _WIN32
     while (true) {
+        const int previous_rows = rows_;
+        const int previous_cols = cols_;
+        const DWORD wait = WaitForSingleObject(input_, 50);
+        if (wait == WAIT_TIMEOUT) {
+            refresh_size();
+            if (rows_ != previous_rows || cols_ != previous_cols) {
+                key.code = Key::Code::Resize;
+                return key;
+            }
+            continue;
+        }
+        if (wait != WAIT_OBJECT_0) {
+            return key;
+        }
         INPUT_RECORD record{};
         DWORD read = 0;
         if (!ReadConsoleInputW(input_, &record, 1, &read) || read == 0) {
+            return key;
+        }
+        if (record.EventType == WINDOW_BUFFER_SIZE_EVENT) {
+            for (;;) {
+                DWORD pending = 0;
+                if (GetNumberOfConsoleInputEvents(input_, &pending) == FALSE || pending == 0) {
+                    break;
+                }
+                INPUT_RECORD next{};
+                DWORD got = 0;
+                if (PeekConsoleInputW(input_, &next, 1, &got) == FALSE || got == 0 || next.EventType != WINDOW_BUFFER_SIZE_EVENT) {
+                    break;
+                }
+                ReadConsoleInputW(input_, &next, 1, &got);
+            }
+            key.code = Key::Code::Resize;
             return key;
         }
         if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown) {
@@ -242,6 +266,74 @@ Key Terminal::read_key() {
             break;
         }
         const wchar_t ch = event.uChar.UnicodeChar;
+        if (ch == L'\t') {
+            key.code = key.shift ? Key::Code::BackTab : Key::Code::Tab;
+            return key;
+        }
+        if (ch == 0x1B) {
+            std::string seq;
+            for (int step = 0; step < 8; ++step) {
+                if (WaitForSingleObject(input_, 20) != WAIT_OBJECT_0) {
+                    break;
+                }
+                INPUT_RECORD next{};
+                DWORD got = 0;
+                if (PeekConsoleInputW(input_, &next, 1, &got) == FALSE || got == 0 || next.EventType != KEY_EVENT) {
+                    break;
+                }
+                if (!next.Event.KeyEvent.bKeyDown) {
+                    ReadConsoleInputW(input_, &next, 1, &got);
+                    continue;
+                }
+                const wchar_t next_ch = next.Event.KeyEvent.uChar.UnicodeChar;
+                if (next_ch < 32 || next_ch >= 127) {
+                    break;
+                }
+                ReadConsoleInputW(input_, &next, 1, &got);
+                seq.push_back(static_cast<char>(next_ch));
+                if (seq == "[A" || seq == "OA") {
+                    key.code = Key::Code::Up;
+                    return key;
+                }
+                if (seq == "[B" || seq == "OB") {
+                    key.code = Key::Code::Down;
+                    return key;
+                }
+                if (seq == "[C" || seq == "OC") {
+                    key.code = Key::Code::Right;
+                    return key;
+                }
+                if (seq == "[D" || seq == "OD") {
+                    key.code = Key::Code::Left;
+                    return key;
+                }
+                if (seq == "[H" || seq == "OH" || seq == "[1~") {
+                    key.code = Key::Code::Home;
+                    return key;
+                }
+                if (seq == "[F" || seq == "OF" || seq == "[4~") {
+                    key.code = Key::Code::End;
+                    return key;
+                }
+                if (seq == "[Z") {
+                    key.code = Key::Code::BackTab;
+                    return key;
+                }
+                if (seq == "[5~") {
+                    key.code = Key::Code::PageUp;
+                    return key;
+                }
+                if (seq == "[6~") {
+                    key.code = Key::Code::PageDown;
+                    return key;
+                }
+                if (seq != "[" && seq != "O" && seq != "[1" && seq != "[4" && seq != "[5" && seq != "[6") {
+                    break;
+                }
+            }
+            key.code = Key::Code::Esc;
+            return key;
+        }
         if (ch >= 32 && ch < 127) {
             key.code = Key::Code::Char;
             key.ch = static_cast<char>(ch);
@@ -249,8 +341,17 @@ Key Terminal::read_key() {
         }
     }
 #else
+    if (window_resized != 0) {
+        window_resized = 0;
+        key.code = Key::Code::Resize;
+        return key;
+    }
     unsigned char ch = 0;
     if (read(STDIN_FILENO, &ch, 1) != 1) {
+        if (errno == EINTR || window_resized != 0) {
+            window_resized = 0;
+            key.code = Key::Code::Resize;
+        }
         return key;
     }
     if (ch == 3) {
@@ -337,40 +438,29 @@ std::optional<std::filesystem::path> existing_dir(const char* env_key, const cha
 
 struct App {
     HttpClient client;
-    ProjectStore projects = ProjectStore::load();
     TemplateStore templates = TemplateStore::load();
-    Screen screen = Screen::Setup;
+    Screen screen = Screen::Overview;
     bool quit = false;
     bool help = false;
-    bool setup_focus_list = true;
     bool searching = false;
     bool quick_edit = false;
-    bool repo_edit = false;
-    bool delete_confirm = false;
     bool agent_picker = false;
     bool model_picker = false;
-    std::string status = "Project list · j/k enter · v convention · r local path · Shift+s save · d";
+    std::string status;
     std::string search;
-    std::string edit;
     std::string prompt_text;
     std::string claims_status = "no session";
-    std::size_t project_sel = 0;
     std::size_t list_sel = 0;
     std::size_t module_sel = 0;
-    std::size_t tool_sel = 0;
     std::size_t agent_sel = 0;
     std::size_t model_sel = 0;
     std::size_t batch_slot = 0;
     int prompt_scroll = 0;
     int detail_scroll = 0;
     int list_scroll = 0;
-    WorkMode work = WorkMode::Match;
     MatchFilter match_filter = MatchFilter::All;
-    ModuleSort module_sort = ModuleSort::OpenDesc;
+    ModuleSort module_sort = ModuleSort::Name;
     PriorityMode priority = PriorityMode::Nearly;
-    CppMigrateSort cpp_sort = CppMigrateSort::Name;
-    ToolsFilter tools_filter = ToolsFilter::All;
-    ToolCategory tool_category = ToolCategory::Core;
     bool near_miss = true;
     bool ghidra = true;
     std::optional<std::string> quick;
@@ -380,7 +470,6 @@ struct App {
     std::optional<ClaimsSession> session = ClaimsSession::load();
     std::optional<std::string> local_repo;
     std::unordered_map<std::string, std::string> locked;
-    std::unordered_set<std::string> phase1;
     std::vector<std::vector<std::string>> batches{{}};
     std::vector<std::string> visible;
     std::vector<std::string> module_names;
@@ -394,8 +483,8 @@ struct App {
     [[nodiscard]] std::string frame(int rows, int cols);
     [[nodiscard]] std::string batch_summary() const;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> batch_at(const std::string& id) const;
-    void load_from_profile(const ProjectProfile& profile);
-    void load_explicit(const std::string* input, const std::string* repo, const std::string* branch);
+    [[nodiscard]] bool load_explicit(const std::string* input, const std::string* repo, const std::string* branch);
+    void bind_checkout();
     void refresh_claims();
     void rebuild();
     void rebuild_prompt();
@@ -442,9 +531,6 @@ PromptOptions App::options() const {
     opts.provenance_reasoning = templates.provenance_reasoning();
     opts.provenance_harness = templates.provenance_harness();
     opts.quick_addition = quick;
-    if (templates.default_id() == cpp_migrate_id || work == WorkMode::CppMigrate) {
-        opts.cpp_migrate_phase = CppMigratePhase::Phase1SdkNamespaces;
-    }
     return opts;
 }
 
@@ -455,16 +541,11 @@ void App::rebuild() {
     }
     const std::string needle = ascii_lower(search);
     auto accept = [&](const ChaosFunction& function) {
-        if (work == WorkMode::CppMigrate && !phase1.empty() && !is_layout_free_fn(function, phase1)) {
+        if (match_filter == MatchFilter::Unmatched && function.matched) {
             return false;
         }
-        if (work == WorkMode::Match) {
-            if (match_filter == MatchFilter::Unmatched && function.matched) {
-                return false;
-            }
-            if (match_filter == MatchFilter::Matched && !function.matched) {
-                return false;
-            }
+        if (match_filter == MatchFilter::Matched && !function.matched) {
+            return false;
         }
         if (!needle.empty() && !contains_ignore_ascii_case(function.name, needle) && !contains_ignore_ascii_case(function.module, needle) &&
             !contains_ignore_ascii_case(function.id, needle)) {
@@ -473,7 +554,7 @@ void App::rebuild() {
         return true;
     };
     if (screen == Screen::Priorities) {
-        const auto rows = work == WorkMode::CppMigrate ? cpp_migrate_rows(db->functions, locked, phase1, cpp_sort) : priority_rows(db->functions, locked, priority);
+        const auto rows = priority_rows(db->functions, locked, priority);
         for (const auto* function : rows) {
             if (accept(*function)) {
                 visible.push_back(function->id);
@@ -493,18 +574,16 @@ void App::rebuild() {
                 ++agg.matched;
             }
         }
-        if (work == WorkMode::Match) {
-            std::erase_if(modules, [&](const std::string& name) {
-                const auto& agg = aggs[name];
-                if (match_filter == MatchFilter::Unmatched) {
-                    return agg.total == 0 || agg.matched >= agg.total;
-                }
-                if (match_filter == MatchFilter::Matched) {
-                    return agg.matched == 0;
-                }
-                return agg.total == 0;
-            });
-        }
+        std::erase_if(modules, [&](const std::string& name) {
+            const auto& agg = aggs[name];
+            if (match_filter == MatchFilter::Unmatched) {
+                return agg.total == 0 || agg.matched >= agg.total;
+            }
+            if (match_filter == MatchFilter::Matched) {
+                return agg.matched == 0;
+            }
+            return agg.total == 0;
+        });
         std::vector<std::pair<std::string, ModuleAgg>> rows;
         rows.reserve(modules.size());
         for (const auto& name : modules) {
@@ -598,7 +677,24 @@ void App::refresh_claims() {
     }
 }
 
-void App::load_explicit(const std::string* input, const std::string* repo, const std::string* branch) {
+void App::bind_checkout() {
+    if (const auto value = product_env("LOCAL_REPO")) {
+        const auto path = path_from_utf8(trim_copy(*value));
+        std::error_code error;
+        if (std::filesystem::is_directory(path, error)) {
+            local_repo = path_to_utf8(path);
+            return;
+        }
+    }
+    if (source && source->kind == DataSourceKind::Path) {
+        local_repo = path_to_utf8(checkout_for_atlas(path_from_utf8(source->text)));
+        return;
+    }
+    std::error_code error;
+    local_repo = path_to_utf8(std::filesystem::current_path(error));
+}
+
+bool App::load_explicit(const std::string* input, const std::string* repo, const std::string* branch) {
     LoadRequest request;
     request.input = input;
     request.repo = repo;
@@ -606,60 +702,19 @@ void App::load_explicit(const std::string* input, const std::string* repo, const
     auto loaded = load_lagoon_db(client, request);
     if (!loaded) {
         status = loaded.message();
-        return;
+        return false;
     }
     db = std::move(loaded.value().first);
     source = std::move(loaded.value().second);
     cache.reset();
     cache.emplace(details_base_from_source(*source));
     attempt_log_loaded = false;
+    bind_checkout();
     refresh_claims();
     screen = Screen::Overview;
-    status = "Overview · " + db->project_name();
+    status.clear();
     rebuild();
-}
-
-void App::load_from_profile(const ProjectProfile& profile) {
-    local_repo = profile.local_repo;
-    std::string input;
-    std::string repo;
-    const bool github = profile.source.find("github.com/") != std::string::npos && profile.source.find("raw.githubusercontent.com") == std::string::npos &&
-                        !ends_with(profile.source, ".json");
-    const std::string* input_ptr = nullptr;
-    const std::string* repo_ptr = nullptr;
-    const std::string* branch_ptr = profile.branch ? &*profile.branch : nullptr;
-    if (github) {
-        repo = profile.source;
-        repo_ptr = &repo;
-    } else {
-        input = profile.source;
-        input_ptr = &input;
-    }
-    std::string preferred;
-    const std::string* preferred_ptr = nullptr;
-    if (profile.atlas_url) {
-        preferred = *profile.atlas_url;
-        preferred_ptr = &preferred;
-    }
-    LoadRequest request;
-    request.input = input_ptr;
-    request.repo = repo_ptr;
-    request.branch = branch_ptr;
-    request.preferred_atlas_url = preferred_ptr;
-    auto loaded = load_lagoon_db(client, request);
-    if (!loaded) {
-        status = loaded.message();
-        return;
-    }
-    db = std::move(loaded.value().first);
-    source = std::move(loaded.value().second);
-    cache.reset();
-    cache.emplace(details_base_from_source(*source));
-    attempt_log_loaded = false;
-    refresh_claims();
-    screen = Screen::Overview;
-    status = "Loaded " + profile.id + " · " + db->project_name();
-    rebuild();
+    return true;
 }
 
 void App::move_list(int delta) {
@@ -877,163 +932,64 @@ void App::on_key(const Key& key) {
         });
         return;
     }
-    if (repo_edit) {
-        edit_key(edit, repo_edit, [&] {
-            if (project_sel < projects.projects.size()) {
-                auto profile = projects.projects[project_sel];
-                if (trim_copy(edit).empty() || trim_copy(edit) == "-") {
-                    profile.local_repo.reset();
-                } else {
-                    const auto path = expand_user_path(edit);
-                    std::error_code error;
-                    if (!std::filesystem::is_directory(path, error)) {
-                        status = "Not a directory: " + edit;
-                        return;
-                    }
-                    profile.local_repo = path_to_utf8(path);
-                    local_repo = profile.local_repo;
-                }
-                if (projects.upsert(profile)) {
-                    status = profile.local_repo ? "local_repo " + *profile.local_repo : "local_repo cleared";
-                }
-            }
-        });
-        return;
-    }
-    if (delete_confirm) {
-        if (lower == 'y' || key.code == Key::Code::Enter) {
-            if (project_sel < projects.projects.size()) {
-                const auto id = projects.projects[project_sel].id;
-                auto removed = projects.remove(id);
-                status = removed && removed.value() ? "Removed " + id : "Delete failed";
-            }
-            delete_confirm = false;
-        } else {
-            delete_confirm = false;
-            status = "Delete cancelled";
-        }
-        return;
-    }
     if (lower == '?') {
         help = true;
         return;
     }
-    if (screen == Screen::Setup) {
-        if (key.code == Key::Code::Esc) {
-            setup_focus_list = true;
-            status = "Project list";
-            return;
-        }
-        if (key.code == Key::Code::Tab) {
-            setup_focus_list = !setup_focus_list;
-            return;
-        }
-        if (setup_focus_list && (key.code == Key::Code::Up || lower == 'k')) {
-            if (!projects.projects.empty()) {
-                project_sel = project_sel == 0 ? projects.projects.size() - 1 : project_sel - 1;
-            }
-            return;
-        }
-        if (setup_focus_list && (key.code == Key::Code::Down || lower == 'j')) {
-            if (!projects.projects.empty()) {
-                project_sel = (project_sel + 1) % projects.projects.size();
-            }
-            return;
-        }
-        if (setup_focus_list && lower == 'v' && project_sel < projects.projects.size()) {
-            auto profile = projects.projects[project_sel];
-            profile.convention = cycle_convention(profile.convention);
-            if (projects.upsert(profile)) {
-                status = profile.id + " convention " + convention_label(profile.convention);
-            }
-            return;
-        }
-        if (setup_focus_list && lower == 'r' && !key.shift) {
-            edit = project_sel < projects.projects.size() && projects.projects[project_sel].local_repo ? *projects.projects[project_sel].local_repo : "";
-            repo_edit = true;
-            status = "Local repo path · enter saves · - clears";
-            return;
-        }
-        if (setup_focus_list && lower == 'd' && !key.shift) {
-            delete_confirm = true;
-            status = "Delete project? y/n";
-            return;
-        }
-        if (lower == 's' && key.shift) {
-            if (projects.save()) {
-                status = "Saved " + path_to_utf8(projects.path);
-            }
-            return;
-        }
-        if (key.code == Key::Code::Enter && setup_focus_list && project_sel < projects.projects.size()) {
-            const auto id = projects.projects[project_sel].id;
-            (void)projects.set_active(&id);
-            load_from_profile(projects.projects[project_sel]);
-            return;
-        }
-    }
     if (lower == 'q') {
         quit = true;
-        return;
-    }
-    if (lower == 'p') {
-        projects.reload();
-        screen = Screen::Setup;
-        setup_focus_list = true;
-        status = "Project list · j/k enter · v convention · r local path · Shift+s save · d";
         return;
     }
     if (key.code == Key::Code::Esc) {
         if (screen != Screen::Overview) {
             screen = Screen::Overview;
         }
-        status = "Overview";
+        status.clear();
         rebuild();
         return;
     }
     if (key.code == Key::Code::Tab || key.code == Key::Code::BackTab) {
-        int index = 0;
-        for (int i = 0; i < 5; ++i) {
+        int index = -1;
+        for (int i = 0; i < loaded_screen_count; ++i) {
             if (loaded_screens[i] == screen) {
                 index = i;
             }
         }
-        index = key.code == Key::Code::Tab ? (index + 1) % 5 : (index + 4) % 5;
+        if (index < 0) {
+            index = key.code == Key::Code::Tab ? 0 : loaded_screen_count - 1;
+        } else {
+            index = key.code == Key::Code::Tab ? (index + 1) % loaded_screen_count : (index + loaded_screen_count - 1) % loaded_screen_count;
+        }
         screen = loaded_screens[index];
         if (screen == Screen::Prompt) {
             rebuild_prompt();
         } else {
             rebuild();
         }
-        status = screen_name(screen);
+        status.clear();
         return;
     }
     if (lower == '1') {
         screen = Screen::Overview;
-        status = "Overview";
+        status.clear();
         rebuild();
         return;
     }
     if (lower == '2') {
         screen = Screen::Priorities;
+        status.clear();
         rebuild();
-        status = std::string("Priorities · ") + (work == WorkMode::Match ? priority_mode_label(priority) : cpp_migrate_sort_label(cpp_sort));
         return;
     }
     if (lower == '3') {
         screen = Screen::Prompt;
+        status.clear();
         rebuild_prompt();
-        status = "Prompt";
         return;
     }
     if (lower == '4') {
         screen = Screen::Claims;
-        status = "Claims · " + claims_status;
-        return;
-    }
-    if (lower == '5') {
-        screen = Screen::Tools;
-        status = "Tools";
+        status.clear();
         return;
     }
     if (key.ch == '/') {
@@ -1128,10 +1084,10 @@ void App::on_key(const Key& key) {
         }
         return;
     }
-    if (lower == 'r' && !key.shift && screen != Screen::Setup) {
+    if (lower == 'r' && !key.shift) {
         refresh_claims();
         rebuild();
-        status = screen == Screen::Tools ? "Tools" : "Claims refreshed · " + claims_status;
+        status = "Claims refreshed · " + claims_status;
         return;
     }
     if (screen == Screen::Claims && lower == 'i') {
@@ -1170,68 +1126,9 @@ void App::on_key(const Key& key) {
         return;
     }
     if (screen == Screen::Priorities && lower == 'n' && !key.shift) {
-        if (work == WorkMode::Match) {
-            priority = cycle_priority_mode(priority);
-            status = std::string("Priority: ") + priority_mode_label(priority);
-        } else {
-            cpp_sort = cycle_cpp_migrate_sort(cpp_sort);
-            status = std::string("C++ migrate sort: ") + cpp_migrate_sort_label(cpp_sort);
-        }
+        priority = cycle_priority_mode(priority);
+        status = std::string("Priority: ") + priority_mode_label(priority);
         rebuild();
-        return;
-    }
-    if (lower == 'w' && key.shift && db) {
-        work = work == WorkMode::Match ? WorkMode::CppMigrate : WorkMode::Match;
-        if (work == WorkMode::CppMigrate && local_repo) {
-            auto symbols = phase1_symbol_set(path_from_utf8(*local_repo));
-            phase1 = symbols ? symbols.value() : std::unordered_set<std::string>{};
-            if (!symbols) {
-                status = symbols.message();
-                rebuild();
-                return;
-            }
-        }
-        status = work == WorkMode::Match ? "Work mode match" : "Work mode C++ migrate";
-        rebuild();
-        return;
-    }
-    if (screen == Screen::Tools && lower == 'n') {
-        if (tools_filter == ToolsFilter::All) {
-            tools_filter = ToolsFilter::Category;
-            tool_category = ToolCategory::Core;
-        } else {
-            const auto next = cycle_tool_category(tool_category);
-            if (tool_category == ToolCategory::Optional && next == ToolCategory::Core) {
-                tools_filter = ToolsFilter::All;
-            } else {
-                tool_category = next;
-            }
-        }
-        tool_sel = 0;
-        return;
-    }
-    if (screen == Screen::Tools && (lower == 'h' || key.code == Key::Code::Left || lower == 'l' || key.code == Key::Code::Right)) {
-        const int delta = (lower == 'h' || key.code == Key::Code::Left) ? -1 : 1;
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        if (!indices.empty()) {
-            const int next = static_cast<int>(tool_sel) + delta;
-            tool_sel = next < 0 ? indices.size() - 1 : static_cast<std::size_t>(next) % indices.size();
-        }
-        return;
-    }
-    if (screen == Screen::Tools && (key.code == Key::Code::PageUp || key.code == Key::Code::PageDown)) {
-        const int delta = key.code == Key::Code::PageUp ? -5 : 5;
-        const auto indices = filtered_tool_indices(tools_filter == ToolsFilter::All ? nullptr : &tool_category);
-        if (!indices.empty()) {
-            int next = static_cast<int>(tool_sel) + delta;
-            if (next < 0) {
-                next = 0;
-            }
-            if (next >= static_cast<int>(indices.size())) {
-                next = static_cast<int>(indices.size()) - 1;
-            }
-            tool_sel = static_cast<std::size_t>(next);
-        }
         return;
     }
     if (screen == Screen::Overview && lower == 'm' && !key.shift) {
@@ -1246,11 +1143,11 @@ void App::on_key(const Key& key) {
         rebuild();
         return;
     }
-    if (key.code == Key::Code::Up || lower == 'k') {
+    if (key.code == Key::Code::Up) {
         move_list(-1);
         return;
     }
-    if (key.code == Key::Code::Down || lower == 'j') {
+    if (key.code == Key::Code::Down) {
         move_list(1);
         return;
     }
@@ -1293,7 +1190,7 @@ void App::on_key(const Key& key) {
         rebuild_prompt();
         return;
     }
-    if (screen == Screen::Overview && (key.code == Key::Code::Left || (lower == 'h' && !key.shift))) {
+    if (screen == Screen::Overview && key.code == Key::Code::Left) {
         if (module_sel > 0) {
             --module_sel;
             if (module_sel < module_names.size()) {
@@ -1306,7 +1203,7 @@ void App::on_key(const Key& key) {
         rebuild();
         return;
     }
-    if (screen == Screen::Overview && (key.code == Key::Code::Right || (lower == 'l' && !key.shift))) {
+    if (screen == Screen::Overview && key.code == Key::Code::Right) {
         if (module_sel + 1 < module_names.size()) {
             ++module_sel;
             pinned_module = module_names[module_sel];
@@ -1324,7 +1221,7 @@ void App::on_key(const Key& key) {
         }
         screen = Screen::Overview;
         detail_scroll = 0;
-        status = "Overview · from priorities";
+        status.clear();
         rebuild();
         return;
     }
@@ -1380,19 +1277,27 @@ void App::on_key(const Key& key) {
     }
 }
 
+std::vector<std::string> provenance_lines(const ChaosFunction& function) {
+    if (!function.matched) {
+        return {};
+    }
+    if (!function.match_provenance) {
+        return {"matched via: ⚠ MISSING (requires human or AI provenance)"};
+    }
+    if (!function.match_provenance->is_complete()) {
+        return {"matched via: ⚠ INCOMPLETE · " + function.match_provenance->summary() + "  (AI needs model + reasoning + harness)"};
+    }
+    return {"matched via: " + function.match_provenance->summary()};
+}
+
 #include "tui_frame.inc"
 
 }  // namespace
 
-int run_tui(const std::string* input, const std::string* repo, const std::string* branch, const std::string* project) {
+int run_tui(const std::string* input, const std::string* repo, const std::string* branch) {
     auto client = build_client();
     if (!client) {
         fmt::print(stderr, "{}\n", client.message());
-        return 1;
-    }
-    Terminal terminal;
-    if (!terminal.ok()) {
-        fmt::print(stderr, "lagoon tui needs an interactive terminal\n");
         return 1;
     }
     App app;
@@ -1400,25 +1305,23 @@ int run_tui(const std::string* input, const std::string* repo, const std::string
     if (app.session) {
         app.claims_status = app.session->handle;
     }
-    if (project != nullptr && !project->empty()) {
-        if (const auto* profile = app.projects.get(*project)) {
-            app.load_from_profile(*profile);
-        } else {
-            app.status = "Unknown project " + *project;
-        }
-    } else if ((input != nullptr && !input->empty()) || (repo != nullptr && !repo->empty())) {
-        app.load_explicit(input, repo, branch);
-    } else if (app.projects.active_id) {
-        if (const auto* profile = app.projects.get(*app.projects.active_id)) {
-            if (const auto index = app.projects.index_of(profile->id)) {
-                app.project_sel = *index;
-            }
-        }
+    if (!app.load_explicit(input, repo, branch)) {
+        fmt::print(stderr, "{}\n", app.status);
+        return 1;
+    }
+    Terminal terminal;
+    if (!terminal.ok()) {
+        fmt::print(stderr, "lagoon tui needs an interactive terminal\n");
+        return 1;
     }
     while (!app.quit) {
         terminal.refresh_size();
         terminal.present(app.frame(terminal.rows(), terminal.cols()));
-        app.on_key(terminal.read_key());
+        const Key key = terminal.read_key();
+        if (key.code == Key::Code::Resize) {
+            continue;
+        }
+        app.on_key(key);
     }
     return 0;
 }

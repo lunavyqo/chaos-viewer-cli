@@ -4,8 +4,7 @@ Literal inventory of the matching stack: Lagoon, the web viewer, **one generic
 decomp repo**, agents, and optional services. Not tied to a specific game.
 
 Companion: [`architecture.md`](architecture.md) is the short “how Lagoon fits.”
-This file is the warehouse. In the TUI, page **`5` Tools** shows the same
-instruments as **cards** (filter with `n`; ★ = present under `local_repo`).
+This file is the warehouse.
 
 Names like `match.py` / `bank.py` are **typical** instrument names used by
 Decomp repos that publish a Lagoon atlas. A given repo may implement a subset, rename
@@ -68,16 +67,14 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · projects · templates · claims"]
-  TUI["tui.cpp<br/>Setup · Overview · Priorities · Prompt · Claims · Tools"]
+  MAIN["src/cli/main.cpp<br/>CLI: tui · stats · list · prompt · templates · claims"]
+  TUI["tui.cpp<br/>Overview · Priorities · Prompt · Claims"]
   LOAD["load.cpp<br/>atlas + detail chunks + prewarm"]
   DISC["discover.cpp<br/>GitHub path probes"]
   HTTP["http.cpp<br/>WinHTTP / libcurl gzip client"]
   SCHEMA["schema.cpp<br/>ChaosDb · ChaosFunction · ProjectConfig · MatchProvenance"]
-  PROJ["projects.cpp<br/>projects.toml profiles"]
-  CONV["conventions.cpp<br/>default vs experimental rules"]
   PRIO["prioritize.cpp<br/>nearly · scaffolded · biggest · smallest"]
-  PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin + experimental MATCH_RESULT body"]
+  PROMPT["prompt.cpp + prompt_text.cpp<br/>builtin MATCH_RESULT body"]
   TPL["templates.cpp<br/>config.toml · user TOML · model picker list"]
   CLAIMS["claims.cpp<br/>list / try-lock · CLAIMS.md merge"]
   LAUNCH["launch.cpp<br/>spawn agent terminal"]
@@ -86,17 +83,14 @@ flowchart TB
   MAIN --> TUI
   MAIN --> LOAD
   MAIN --> PROMPT
-  MAIN --> PROJ
   MAIN --> TPL
   MAIN --> CLAIMS
   TUI --> LOAD
   TUI --> PROMPT
   TUI --> TPL
-  TUI --> PROJ
   TUI --> CLAIMS
   TUI --> LAUNCH
   TUI --> PRIO
-  TUI --> CONV
   TUI --> CLIP
   LOAD --> DISC
   LOAD --> HTTP
@@ -111,7 +105,6 @@ flowchart TB
 | Path | Written by | Contents |
 |------|------------|----------|
 | `config.toml` | templates / TUI | default_template, default_agent, agent bins/args, **provenance_model / reasoning / harness** |
-| `projects.toml` | projects | profiles: source, convention, local_repo, active |
 | `templates/*.toml` | user / Prompt `n` | custom prompt templates |
 | `last-agent-run.command` | grok_launch | last launch helper script |
 
@@ -120,7 +113,7 @@ flowchart TB
 | Var | Effect |
 |-----|--------|
 | `LAGOON_HOME` | config root |
-| `LAGOON_PROJECT` | active project id |
+| `LAGOON_LOCAL_REPO` | checkout override |
 | `LAGOON_CLAIMS_*` | claims session / handle |
 | `LAGOON_GHIDRA_DIR` | force ghidra dump path |
 | `VISUAL` / `EDITOR` | template edit |
@@ -129,12 +122,11 @@ flowchart TB
 
 | Screen | State changers |
 |--------|----------------|
-| Setup | source, project list, convention `v`, local_repo `r`, save/delete |
 | Overview | nav, filter `m`, sort `s`, search `/`, batch `b`, mass-batcher `,`/`.` |
 | Priorities | mode `n`, batch, jump, mass-batcher |
 | Prompt | template `t`/`n`/`e`, drafts `d`/`h`, model `m`, reasoning `y`, harness `w`, copy `c`, agent `g` |
 | Claims | refresh `r` |
-| Global | pages 1–4, projects `p`, update atlas `u`, help `?` |
+| Global | pages 1–4, update atlas `u`, help `?` |
 
 ---
 
@@ -158,13 +150,13 @@ flowchart LR
 ```
 
 CLI built-in template **`lagoon`** mirrors the web prompt shape. Alias
-**`lagoon-experimental`** is the same body.
+Older template ids `lagoon-experimental` and `chaos-viewer` select that same body.
 
 ---
 
 ## 3. Generic decomp repo — layout
 
-One checkout = one game. Lagoon points at it via project **`local_repo`**.
+One checkout = one game. Run lagoon in that checkout.
 
 ```text
 decomp-repo/
@@ -345,7 +337,7 @@ flowchart LR
   end
 
   subgraph for_agents["To launch agents well"]
-    LOCAL["projects.toml local_repo"]
+    LOCAL["checkout that holds lagoon-db.json"]
     CFG["lagoon-style project text<br/>in atlas project block or config"]
   end
 
@@ -355,7 +347,7 @@ flowchart LR
     GHIDRA2["optional ghidra_out"]
   end
 
-  subgraph for_experimental["Experimental convention"]
+  subgraph for_experimental["Attempt log"]
     MATCH_RESULT["MATCH_RESULT in prompt"]
     LOG2["operator/agent → attempt jsonl"]
     BANK2["bank → final provenance"]
@@ -373,36 +365,19 @@ flowchart LR
 | Lagoon feature | Decomp side |
 |---------------|-------------|
 | Load atlas | `lagoon-db.json` (+ details) anywhere HTTP or path |
-| Project profile | `source` + optional `local_repo` + `convention` |
+| Checkout | directory you launched from, or `LAGOON_LOCAL_REPO` |
 | Prompt verify lines | `project.verifyCommand` / rules in atlas or config |
 | Drafts `d` | detail `draft` or NONMATCHING C surfaced in details |
 | Ghidra `h` | `local_repo/ghidra_out` or `LAGOON_GHIDRA_DIR` |
-| Experimental | agent emits MATCH_RESULT; tools append attempt + bank ledgers |
+| Attempt log | agent emits MATCH_RESULT; tools append attempt + bank ledgers |
 | `g` launch | agent cwd = `local_repo` |
 
 ---
 
-## 6. Conventions (repo policy, not game identity)
+## 6. One atlas
 
-```mermaid
-flowchart TB
-  subgraph def["convention = default"]
-    D1["Browse + lagoon prompt"]
-    D2["author credit"]
-    D3["No attempt-tree requirement"]
-  end
-
-  subgraph exp["convention = experimental"]
-    E1["Browse + lagoon-experimental prompt"]
-    E2["author + matchProvenance"]
-    E3["MATCH_RESULT every try"]
-    E4["Attempt tree + bank provenance tools"]
-    E5["TUI m / y / w pickers"]
-  end
-```
-
-Same generic repo can use either convention. Experimental **adds** logging
-discipline; it does not replace verify or src/.
+A project points at an atlas. The function and data lists in that file are what
+Lagoon shows. There is no per-project tracking mode.
 
 ---
 
@@ -534,14 +509,13 @@ flowchart LR
 
 - [ ] Published `lagoon-db.json` (+ details)
 - [ ] `lagoon` TUI browse / batch / prompt
-- [ ] `local_repo` set for agent cwd
+- [ ] run `lagoon` in the checkout so agents use that tree
 - [ ] Verify tool (`match.py` or equivalent)
 - [ ] Agent (any harness)
 - [ ] `src/` edits
 
-### Experimental logging
+### Attempt log
 
-- [ ] convention = experimental
 - [ ] Attempt log tool + jsonl
 - [ ] Bank + final provenance ledger
 - [ ] TUI `m` / `y` / `w`
@@ -563,7 +537,7 @@ flowchart LR
 
 ### Lagoon-only setup (once)
 
-- [ ] `projects.toml` profile
+- [ ] launch from the checkout that holds `lagoon-db.json`
 - [ ] default template / agent bins
 - [ ] claims env if used
 

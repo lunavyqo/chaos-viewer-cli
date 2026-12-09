@@ -17,12 +17,6 @@ namespace chaos {
 
 inline constexpr std::size_t batch_max = 16;
 
-enum class CppMigratePhase { Phase1SdkNamespaces, General };
-
-[[nodiscard]] const char* cpp_migrate_phase_label(CppMigratePhase phase);
-[[nodiscard]] const char* cpp_migrate_phase_str(CppMigratePhase phase);
-[[nodiscard]] std::optional<CppMigratePhase> parse_cpp_migrate_phase(std::string_view text);
-
 struct NearMissDraft {
     std::string text;
     std::optional<std::uint64_t> draft_div;
@@ -40,7 +34,6 @@ struct PromptOptions {
     std::optional<std::string> provenance_reasoning;
     std::optional<std::string> provenance_harness;
     std::optional<std::string> quick_addition;
-    std::optional<CppMigratePhase> cpp_migrate_phase;
 };
 
 struct FunctionPrompt {
@@ -67,8 +60,6 @@ struct FunctionPrompt {
                                                                    const PromptOptions& options);
 [[nodiscard]] std::string build_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options);
 [[nodiscard]] std::string build_builtin_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options);
-[[nodiscard]] std::string build_experimental_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions,
-                                                    const PromptOptions& options);
 [[nodiscard]] std::vector<std::string> claims_and_cleanup_block(const ProjectConfig& project, std::size_t count, const ClaimsSession* session);
 [[nodiscard]] std::string operator_github_handle(const PromptOptions& options);
 

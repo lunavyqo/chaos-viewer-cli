@@ -83,17 +83,12 @@ add_library(chaos_core STATIC
     src/http.cpp
     src/discover.cpp
     src/load.cpp
-    src/conventions.cpp
-    src/projects.cpp
     src/prioritize.cpp
     src/attempts.cpp
     src/claims.cpp
-    src/langmode.cpp
     src/prompt.cpp
     src/prompt_text.cpp
-    src/cpp_migrate.cpp
     src/templates.cpp
-    src/tools.cpp
     src/launch.cpp
     src/clipboard.cpp
     src/modules.cpp

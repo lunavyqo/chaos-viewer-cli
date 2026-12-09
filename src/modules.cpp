@@ -34,9 +34,9 @@ const char* module_sort_label(ModuleSort mode) {
     case ModuleSort::Name:
         return "name (a–z)";
     case ModuleSort::OpenDesc:
-        return "worst first (most unmatched left)";
+        return "most unmatched first";
     case ModuleSort::OpenAsc:
-        return "best first (fewest unmatched left)";
+        return "fewest unmatched first";
     case ModuleSort::Count:
         return "most functions";
     case ModuleSort::Bytes:
@@ -50,9 +50,9 @@ const char* module_sort_short(ModuleSort mode) {
     case ModuleSort::Name:
         return "name";
     case ModuleSort::OpenDesc:
-        return "worst";
+        return "most unmatched";
     case ModuleSort::OpenAsc:
-        return "best";
+        return "fewest unmatched";
     case ModuleSort::Count:
         return "count";
     case ModuleSort::Bytes:

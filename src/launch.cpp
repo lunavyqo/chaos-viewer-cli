@@ -523,8 +523,8 @@ std::string with_repo_preamble(std::string_view prompt, const std::filesystem::p
 
 std::string with_repo_preamble_ex(std::string_view prompt, const std::filesystem::path* repo, const std::filesystem::path* primary) {
     if (repo == nullptr) {
-        return "WARNING: No local decomp path is configured for this project.\n"
-               "Set `local_repo` in projects.toml (or grok_default_repo in config.toml) so tools run in the right tree. Paths like src/ and tools/ may not resolve.\n"
+        return "WARNING: No local decomp path.\n"
+               "Run lagoon from the checkout that holds lagoon-db.json, or set LAGOON_LOCAL_REPO.\n"
                "\n"
                "======================================================================\n"
                "\n" +
@@ -594,7 +594,7 @@ Result<std::filesystem::path> prepare_agent_worktree(const std::filesystem::path
     }
     if (!is_git_work_tree(primary)) {
         return Result<std::filesystem::path>::failure("primary local_repo is not a git work tree: " + path_to_utf8(primary) +
-                                                      " (set projects local_repo to the decomp clone)");
+                                                      " (run lagoon from the decomp clone, or set LAGOON_LOCAL_REPO)");
     }
     auto excluded = ensure_chaos_worktrees_excluded(primary);
     if (!excluded) {

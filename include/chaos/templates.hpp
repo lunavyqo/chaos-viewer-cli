@@ -13,8 +13,6 @@ namespace chaos {
 
 inline constexpr const char* builtin_template_id = "lagoon";
 inline constexpr const char* builtin_template_name = "Lagoon (match + provenance)";
-inline constexpr const char* builtin_experimental_id = "lagoon-experimental";
-inline constexpr const char* builtin_experimental_name = "Lagoon (alias · was experimental)";
 
 struct ProvenanceModel {
     const char* slug;
@@ -52,7 +50,6 @@ inline constexpr std::string_view provenance_harness_presets[] = {"grok-build", 
 
 struct UserConfig {
     std::string default_template = builtin_template_id;
-    std::optional<std::string> active_project;
     std::optional<std::string> default_agent;
     std::optional<std::string> grok_bin;
     std::optional<std::string> codex_bin;

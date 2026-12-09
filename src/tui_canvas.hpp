@@ -160,6 +160,30 @@ inline void Canvas::fill(Rect area, Tone tone) {
     }
 }
 
+inline int utf8_cols(std::string_view utf8) {
+    int cols = 0;
+    std::size_t index = 0;
+    while (index < utf8.size()) {
+        const auto lead = static_cast<unsigned char>(utf8[index]);
+        std::size_t width = 1;
+        if ((lead & 0x80U) == 0) {
+            width = 1;
+        } else if ((lead & 0xE0U) == 0xC0U && index + 1 < utf8.size()) {
+            width = 2;
+        } else if ((lead & 0xF0U) == 0xE0U && index + 2 < utf8.size()) {
+            width = 3;
+        } else if ((lead & 0xF8U) == 0xF0U && index + 3 < utf8.size()) {
+            width = 4;
+        } else {
+            ++index;
+            continue;
+        }
+        ++cols;
+        index += width;
+    }
+    return cols;
+}
+
 inline void Canvas::text(int x, int y, std::string_view utf8, Tone tone, int max_cols) {
     int col = 0;
     std::size_t index = 0;
@@ -236,7 +260,9 @@ inline void append_utf8(std::string& out, char32_t cp) {
 inline std::string Canvas::ansi() const {
     std::string out;
     out.reserve(static_cast<std::size_t>(rows_ * cols_ * 8));
-    out += "\033[2J\033[H";
+    out += "\033[48;5;";
+    out += std::to_string(Palette::bg);
+    out += "m\033[2J\033[H";
     Tone previous{};
     bool styled = false;
     for (int y = 0; y < rows_; ++y) {
@@ -254,6 +280,9 @@ inline std::string Canvas::ansi() const {
                 out += "m";
                 previous = cell.tone;
                 styled = true;
+            }
+            if (y == rows_ - 1 && x == cols_ - 1) {
+                break;
             }
             append_utf8(out, cell.cp);
         }

@@ -1,6 +1,5 @@
 #include "chaos/templates.hpp"
 
-#include "chaos/cpp_migrate.hpp"
 #include "chaos/util.hpp"
 
 #include <toml++/toml.hpp>
@@ -338,11 +337,16 @@ void write_optional(std::ostringstream& out, const char* key, const std::optiona
 
 }  // namespace
 
-std::string_view canonical_template_id(std::string_view id) { return id; }
+std::string_view canonical_template_id(std::string_view id) {
+    if (id == "lagoon-experimental" || id == "chaos-experimental" || id == "chaos-viewer") {
+        return builtin_template_id;
+    }
+    return id;
+}
 
 bool is_builtin_template_id(std::string_view id) {
     const auto key = canonical_template_id(id);
-    return key == builtin_template_id || key == builtin_experimental_id || key == cpp_migrate_id;
+    return key == builtin_template_id;
 }
 
 std::optional<std::size_t> provenance_model_index(std::string_view slug) {
@@ -372,7 +376,6 @@ UserConfig load_user_config(const std::filesystem::path& path) {
         if (auto value = table["default_template"].value<std::string>(); value && !value->empty()) {
             config.default_template = *value;
         }
-        config.active_project = read_string(table, "active_project");
         config.default_agent = read_string(table, "default_agent");
         config.grok_bin = read_string(table, "grok_bin");
         config.codex_bin = read_string(table, "codex_bin");
@@ -408,7 +411,6 @@ UserConfig load_user_config(const std::filesystem::path& path) {
 Result<void> save_user_config(const std::filesystem::path& path, const UserConfig& config) {
     std::ostringstream out;
     out << "default_template = " << toml_basic(config.default_template) << '\n';
-    write_optional(out, "active_project", config.active_project);
     write_optional(out, "default_agent", config.default_agent);
     write_optional(out, "grok_bin", config.grok_bin);
     write_optional(out, "codex_bin", config.codex_bin);
@@ -592,13 +594,7 @@ TemplateStore TemplateStore::load() {
     normalize_provenance_config(store.config);
     seed_example_template(store.templates_dir);
     store.entries.push_back(TemplateEntry{builtin_template_id, builtin_template_name,
-                                          "Stock: match task + MATCH_RESULT attempt tree + matchProvenance (default)", true, std::nullopt,
-                                          std::nullopt});
-    store.entries.push_back(TemplateEntry{builtin_experimental_id, builtin_experimental_name,
-                                          "Same body as lagoon (kept for older default_template ids)", true, std::nullopt, std::nullopt});
-    store.entries.push_back(TemplateEntry{cpp_migrate_id, cpp_migrate_name,
-                                          "C++ remake: review runbook, idiomatic readable C++, byte-match (Phase 1 layout-free by default)", true,
-                                          std::nullopt, std::nullopt});
+                                          "Stock: match task + MATCH_RESULT attempt tree + matchProvenance", true, std::nullopt, std::nullopt});
     std::vector<std::filesystem::path> files;
     if (std::filesystem::exists(store.templates_dir, error)) {
         for (const auto& entry : std::filesystem::directory_iterator(store.templates_dir, error)) {
@@ -796,9 +792,6 @@ Result<std::string> TemplateStore::render(std::string_view id, const ProjectConf
     const auto* entry = get(id);
     if (entry == nullptr) {
         return Result<std::string>::failure("unknown template '" + std::string(id) + "'");
-    }
-    if (entry->builtin && entry->id == cpp_migrate_id) {
-        return build_cpp_migrate_prompt(project, functions, options);
     }
     if (entry->builtin) {
         return build_builtin_prompt(project, functions, options);

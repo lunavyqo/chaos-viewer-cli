@@ -70,25 +70,6 @@ std::string prompt_provenance_block(const ChaosFunction& function, const Functio
 std::string prompt_footer_with_provenance(const ProjectConfig& project, std::size_t count, const PromptOptions& options, const std::string& author,
                                           std::string_view session_scope, std::size_t batch_size);
 
-const char* cpp_migrate_phase_label(CppMigratePhase phase) {
-    return phase == CppMigratePhase::Phase1SdkNamespaces ? "Phase 1 — SDK namespaces (layout-free)" : "General — runbook-driven class slice";
-}
-
-const char* cpp_migrate_phase_str(CppMigratePhase phase) {
-    return phase == CppMigratePhase::Phase1SdkNamespaces ? "phase1" : "general";
-}
-
-std::optional<CppMigratePhase> parse_cpp_migrate_phase(std::string_view text) {
-    const std::string lower = ascii_lower(text);
-    if (lower == "1" || lower == "phase1" || lower == "phase-1" || lower == "sdk" || lower == "layout-free" || lower == "layoutfree") {
-        return CppMigratePhase::Phase1SdkNamespaces;
-    }
-    if (lower == "general" || lower == "any" || lower == "0" || lower == "all") {
-        return CppMigratePhase::General;
-    }
-    return std::nullopt;
-}
-
 std::string append_quick_addition(std::string body, const PromptOptions& options) {
     if (!options.quick_addition) {
         return body;
@@ -467,10 +448,6 @@ std::string build_builtin_prompt(const ProjectConfig& project_in, const std::vec
 }
 
 std::string build_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options) {
-    return build_builtin_prompt(project, functions, options);
-}
-
-std::string build_experimental_prompt(const ProjectConfig& project, const std::vector<FunctionPrompt>& functions, const PromptOptions& options) {
     return build_builtin_prompt(project, functions, options);
 }
 

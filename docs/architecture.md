@@ -12,7 +12,7 @@ Related detail docs:
 | Doc | Scope |
 |-----|--------|
 | [`schema.md`](schema.md) | `lagoon-db.json` fields, provenance, attempt log |
-| [`projects.md`](projects.md) | Multi-repo profiles, conventions |
+| [`projects.md`](projects.md) | Atlas in the current checkout |
 | [`prompt-templates.md`](prompt-templates.md) | Templates + provenance pickers |
 | [`claims-api.md`](claims-api.md) | Optional lock coordinator |
 
@@ -71,7 +71,7 @@ flowchart TB
 | World | Owns | Chaos’s job |
 |-------|------|-------------|
 | **Atlas** | What’s matched, names, addrs | Load, browse, rank, show |
-| **Chaos config** | Projects, templates, last model/harness | Remember operator prefs |
+| **Chaos config** | Templates, last model/harness | Remember operator prefs |
 | **Decomp + agent** | Actual C, compile, verify, attempt log | Build prompt; optional launch |
 
 ---
@@ -89,36 +89,29 @@ flowchart LR
     LOAD2["load / discover / http"]
     SCHEMA["schema"]
     PRIO["prioritize"]
-    CONV["conventions"]
     PROMPT2["prompt"]
     TPL["templates"]
-    PROJ["projects"]
     CLAIMS2["claims"]
     LAUNCH2["launch"]
   end
 
   MAIN --> LOAD2
   MAIN --> PROMPT2
-  MAIN --> PROJ
   TUI2 --> LOAD2
   TUI2 --> PROMPT2
   TUI2 --> TPL
-  TUI2 --> PROJ
   TUI2 --> CLAIMS2
   TUI2 --> LAUNCH2
   PROMPT2 --> SCHEMA
   TPL --> PROMPT2
-  CONV --> SCHEMA
 ```
 
 | Module | Responsibility |
 |--------|----------------|
 | `load` / `discover` / `http` | Find and fetch `lagoon-db` + detail chunks |
 | `schema` | Atlas types (`ChaosFunction`, `matchProvenance`, …) |
-| `projects` | Saved multi-repo profiles + convention + `local_repo` |
-| `conventions` | default vs experimental tracking rules |
 | `prioritize` | Nearly / scaffolded / biggest / smallest lists |
-| `prompt` | Built-in prompt bodies (viewer + experimental) |
+| `prompt` | Built-in prompt bodies |
 | `templates` | User TOML templates + `config.toml` + provenance pickers |
 | `claims` | Optional lock list / try-lock session |
 | `launch` | Spawn coding agent in a new terminal |
@@ -130,23 +123,20 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Setup: lagoon
-  Setup --> Overview: load project / URL / path
+  [*] --> Overview: lagoon
   Overview --> Priorities: 2
   Priorities --> Overview: 1
   Overview --> Prompt: 3 batch not empty
   Priorities --> Prompt: 3
   Prompt --> Claims: 4
   Claims --> Overview: 1
-  Overview --> Setup: p projects hub
   Prompt --> Agent: g / Shift+g
   Agent --> Prompt: agent in other terminal
 ```
 
 | Screen | Job | High-traffic keys |
 |--------|-----|-------------------|
-| **Setup / projects** | Pick atlas source, convention, `local_repo` | enter, v, r, Shift+s |
-| **Overview** | Modules + functions + detail | j/k h/l m s / b |
+| **Overview** | Modules + functions + detail | ↑/↓ ←/→ m s / b |
 | **Priorities** | Ranked work queue | n b enter |
 | **Prompt** | Build / copy / launch / provenance | t d h m y w c g |
 | **Claims** | Read-only locks | r |
@@ -154,8 +144,7 @@ stateDiagram-v2
 **Daily loop (happy path):**
 
 ```text
-pick project → filter unmatched → b batch → Prompt
-  → set model/reasoning/harness if experimental
+open the checkout → filter unmatched → b batch → Prompt
   → d/h drafts as needed
   → c copy  or  g launch agent
   → agent matches in local_repo
@@ -170,20 +159,15 @@ pick project → filter unmatched → b batch → Prompt
 Too many settings feel worse when they live in different places. Here they are
 grouped by **where they live** and **how often you touch them**.
 
-### A. Per-project (`~/.config/lagoon/projects.toml`)
+### A. The checkout
 
-| Knob | What | Touch often? |
-|------|------|--------------|
-| `source` | Atlas path / URL / GitHub | rare |
-| `convention` | `default` \| `experimental` | rare |
-| `local_repo` | Decomp checkout for agent cwd + ghidra | once per machine |
+The atlas is `data/lagoon-db.json`, `lagoon-db.json`, or `docs/lagoon-db.json` in the directory you launched from. That directory is the agent cwd. `LAGOON_LOCAL_REPO` overrides it.
 
 ### B. Global Lagoon prefs (`~/.config/lagoon/config.toml`)
 
 | Knob | What | Touch often? |
 |------|------|--------------|
 | `default_template` | Prompt template id | rare |
-| `active_project` | Last project | automatic |
 | `default_agent` | `g` launches this | rare |
 | `*_bin`, `*_extra_args`, `grok_mode`, `grok_terminal` | Agent plumbing | once |
 | `grok_default_repo` | Fallback cwd if no `local_repo` | rare |
@@ -207,7 +191,7 @@ grouped by **where they live** and **how often you touch them**.
 | `LAGOON_CLAIMS_*` | Claims session |
 | `LAGOON_HOME` | Config root override |
 | `LAGOON_GHIDRA_DIR` | Force ghidra dump path |
-| `LAGOON_PROJECT` / CLI flags | Non-TUI selection |
+| `LAGOON_LOCAL_REPO` | Checkout override |
 
 ### E. Outside Lagoon (decomp owns these)
 
@@ -231,8 +215,7 @@ flowchart TB
   end
 
   subgraph touch_rare["Touch rarely setup"]
-    PROJ["project + local_repo"]
-    CONV["convention"]
+    PROJ["checkout + LAGOON_LOCAL_REPO"]
     AGENT["default agent + bins"]
     TPL["default template"]
   end
@@ -301,28 +284,10 @@ flowchart LR
 
 ---
 
-## 7. Two conventions (don’t mix them in your head)
+## 7. One atlas
 
-```mermaid
-flowchart TB
-  subgraph def["convention = default"]
-    D1["Browse the atlas"]
-    D2["Prompt lagoon"]
-    D3["author credit only"]
-    D4["No MATCH_RESULT required"]
-  end
-
-  subgraph exp["convention = experimental"]
-    E1["Same browse"]
-    E2["Prompt lagoon-experimental"]
-    E3["author + matchProvenance"]
-    E4["Attempt tree logging"]
-    E5["Model / reasoning / harness pickers"]
-  end
-```
-
-If you are **not** running experimental logging, most provenance UI is noise —
-use a **default** project (e.g. sm64ds) and ignore `m` / `y` / `w`.
+Lagoon browses the function and data lists in the atlas that lives with the
+checkout. There is no saved project list and no per-project tracking mode.
 
 ---
 
@@ -330,13 +295,13 @@ use a **default** project (e.g. sm64ds) and ignore `m` / `y` / `w`.
 
 | Area | Complexity | Value | Keep if… |
 |------|------------|-------|----------|
-| Multi-project + `local_repo` | medium | high | You switch decomps |
+| One atlas in the checkout | low | high | Always |
 | Overview + priorities + batch | medium | **core** | Always |
 | Prompt templates | medium | high | Custom project rules |
 | Agent launch | medium | high | You use `g` daily |
 | Draft / Ghidra toggles | low–med | high for hard fns | You use scaffolds |
 | Experimental MATCH_RESULT | **high** | high for research | You mine the jsonl |
-| Provenance pickers | low | high for experimental | Same |
+| Provenance pickers | low | high when logging matches | You record how |
 | Claims | medium | situational | Multi-person races |
 | Duration / extra log fields | — | low for now | Skip until needed |
 
@@ -350,9 +315,7 @@ Use this when choosing the next slice of work:
 flowchart TD
   Q1{"Is daily browse/prompt smooth?"}
   Q1 -->|no| FIX["Fix TUI / load / UX bugs only"]
-  Q1 -->|yes| Q2{"Using experimental logging?"}
-  Q2 -->|no| CORE["Ship polish for default path: docs, release, claims optional"]
-  Q2 -->|yes| Q3{"Can you log a full try end-to-end today?"}
+  Q1 -->|yes| Q3{"Can you log a full try end-to-end today?"}
   Q3 -->|no| PIPE["Wire decomp log_attempt + one real function try"]
   Q3 -->|yes| Q4{"Is the TUI settings surface painful?"}
   Q4 -->|yes| SIMP["Simplify: defaults, fewer keys, presets"]
@@ -372,13 +335,13 @@ flowchart TD
 ## 10. One-screen cheatsheet
 
 ```text
-LOAD        projects.toml source → lagoon-db + details
+LOAD        lagoon-db.json in this directory + details
 BROWSE      Overview / Priorities → batch[b]
 PROMPT      template[t] drafts[d/h] provenance[m/y/w] copy[c] agent[g]
 WORK        agent in local_repo → verify
-LOG         MATCH_RESULT → jsonl   (experimental only)
+LOG         MATCH_RESULT → jsonl
 PUBLISH     regen atlas → next load [u]
 ```
 
-Settings that are **setup once:** project, local_repo, agent bins, default template.  
+Settings that are **setup once:** checkout, agent bins, default template.  
 Settings that are **per session / wave:** batch, drafts, model, reasoning, harness.
