@@ -247,11 +247,7 @@ std::string App::frame(int rows, int cols) {
         if (detail_scroll > max_scroll) {
             detail_scroll = max_scroll;
         }
-        const std::string title = function == nullptr ? " Detail "
-                                                      : " Detail  ·  lines " + std::to_string(detail_scroll + 1) + "–" +
-                                                            std::to_string(std::min(detail_scroll + view, static_cast<int>(lines.size()))) + "/" +
-                                                            std::to_string(lines.size());
-        canvas.text(area.x + 1, area.y, title, Tone{Palette::text, Palette::bg, false}, std::max(0, area.w - 2));
+        canvas.text(area.x + 1, area.y, " Detail ", Tone{Palette::text, Palette::bg, false}, std::max(0, area.w - 2));
         for (int row = 0; row < view && row < inner.h; ++row) {
             const std::size_t index = static_cast<std::size_t>(detail_scroll + row);
             const Tone tone = function == nullptr ? muted : paper;
