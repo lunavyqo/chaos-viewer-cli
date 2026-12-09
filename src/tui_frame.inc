@@ -48,7 +48,7 @@ std::string App::frame(int rows, int cols) {
 
     const Rect header_inner = canvas.box(header, "", border_tone, paper);
     if (!header_inner.empty()) {
-        std::string title = " lagoon  ·  press ? for help";
+        std::string title = " lagoon ";
         if (db) {
             const std::string generated = db->generated_at.empty() ? "—" : db->generated_at;
             title = " lagoon  ·  " + db->project_name() + "  ·  " + std::to_string(db->stats.matched_functions) + "/" +
@@ -59,7 +59,7 @@ std::string App::frame(int rows, int cols) {
         canvas.row(header_inner.x, header_inner.y, header_inner.w, title, accent);
         if (db && header_inner.h > 1) {
             canvas.row(header_inner.x, header_inner.y + 1, header_inner.w, "", paper);
-            const char* pages[] = {"1 Overview", "2 Priorities", "3 Prompt", "4 Claims"};
+            const char* pages[] = {"Overview", "Priorities", "Prompt", "Claims"};
             const Screen pages_id[] = {Screen::Overview, Screen::Priorities, Screen::Prompt, Screen::Claims};
             int x = header_inner.x + 1;
             for (int index = 0; index < 4; ++index) {
@@ -111,7 +111,7 @@ std::string App::frame(int rows, int cols) {
     auto detail_of = [&](const ChaosFunction* function) {
         std::vector<std::string> lines;
         if (function == nullptr) {
-            lines.emplace_back("No function selected. Move with ↑/↓ in the list above.");
+            lines.emplace_back("No function selected.");
             return lines;
         }
         const auto lock = locked.find(function->id);
@@ -208,12 +208,12 @@ std::string App::frame(int rows, int cols) {
 
     auto detail_footer = [&](const ChaosFunction* function) {
         if (function == nullptr) {
-            return std::string(" select a function above · b adds to batch ");
+            return std::string(" select a function above ");
         }
         if (const auto at = batch_at(function->id)) {
             const auto slot_len = at->first > 0 && at->first <= batches.size() ? batches[at->first - 1].size() : 0;
             return " BATCHED [" + std::to_string(at->first) + ":" + std::to_string(at->second) + "]  ·  batch " + std::to_string(at->first) + "/" +
-                   std::to_string(batches.size()) + "  ·  " + std::to_string(at->second) + "/" + std::to_string(slot_len) + "  ·  b remove  ·  S-b clear-all ";
+                   std::to_string(batches.size()) + "  ·  " + std::to_string(at->second) + "/" + std::to_string(slot_len) + " ";
         }
         const auto lock = locked.find(function->id);
         if (lock != locked.end()) {
@@ -227,9 +227,9 @@ std::string App::frame(int rows, int cols) {
             total += slot.size();
         }
         if (total == 0) {
-            return " not in batch  ·  b to add (" + batch_summary() + ")  ·  Prompt uses active batch only ";
+            return " not in batch  ·  " + batch_summary() + "  ·  Prompt uses active batch only ";
         }
-        return " not in batch  ·  b to add (" + batch_summary() + ")  ·  ,/. switch  ·  S-b clear-all ";
+        return " not in batch  ·  " + batch_summary() + " ";
     };
 
     auto paint_detail = [&](Rect area) {
@@ -284,7 +284,7 @@ std::string App::frame(int rows, int cols) {
                                       (match_filter == MatchFilter::Matched       ? "matched · "
                                        : match_filter == MatchFilter::Unmatched ? "unmatched · "
                                                                                 : "all · ") +
-                                      module_sort_short(module_sort) + " · s · ←/→) ";
+                                      module_sort_short(module_sort) + ") ";
         int module_offset = 0;
         if (!columns.empty()) {
             paint_lines(columns[0], mod_title, modules, module_sel, module_offset, border_tone);
@@ -327,7 +327,7 @@ std::string App::frame(int rows, int cols) {
         }
         const std::string filter = match_filter == MatchFilter::Matched ? "matched" : match_filter == MatchFilter::Unmatched ? "unmatched" : "all";
         const std::string fn_title = " Functions (" + std::to_string(visible.size()) + ") · " + filter + " · batch " + batch_summary() + " (" +
-                                     std::to_string(batched_here) + " here) · b · ,/. ";
+                                     std::to_string(batched_here) + " here)";
         if (columns.size() > 1) {
             paint_lines(columns[1], fn_title, functions, list_sel, list_scroll, border_tone);
         }
@@ -360,8 +360,7 @@ std::string App::frame(int rows, int cols) {
             Tone tone = selected ? Tone{Palette::accent, Palette::panel, true} : member ? Tone{Palette::batch, Palette::bg, true} : paper;
             lines.emplace_back(std::move(line), tone);
         }
-        const std::string title = " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() +
-                                  "  ·  n cycle · enter · b · pgup ";
+        const std::string title = " " + std::string(priority_mode_label(priority)) + "  ·  " + std::to_string(visible.size()) + " rows  ·  batch " + batch_summary() + " ";
         if (!panes.empty()) {
             paint_lines(panes[0], title, lines, list_sel, list_scroll, border_tone);
         }
@@ -370,7 +369,7 @@ std::string App::frame(int rows, int cols) {
         }
     } else if (!body.empty() && screen == Screen::Prompt) {
         const bool active_empty = batch_slot >= batches.size() || batches[batch_slot].empty();
-        std::string roster = active_empty ? "batch empty — press b on Overview or Priorities · overflow past 16 opens batch 2+" : std::string();
+        std::string roster = active_empty ? "batch empty — overflow past 16 opens batch 2+" : std::string();
         if (!active_empty && db) {
             const auto& ids = batches[batch_slot];
             for (std::size_t index = 0; index < ids.size(); ++index) {
@@ -388,7 +387,7 @@ std::string App::frame(int rows, int cols) {
         const std::string add_bit = !quick || trim_copy(*quick).empty() ? "add:off" : "add:on";
         const std::string title = " Prompt  ·  " + templates.default_id() + "  ·  batch " + batch_summary() + "  ·  " + templates.provenance_model() + "/" +
                                   templates.provenance_reasoning() + " " + templates.provenance_harness() + "  ·  drafts:" + std::string(near_miss ? "on" : "off") +
-                                  "  decompiler:" + std::string(ghidra ? "on" : "off") + "  ·  " + add_bit + "  ·  a note · ,/. · + · g · c ";
+                                  "  decompiler:" + std::string(ghidra ? "on" : "off") + "  ·  " + add_bit;
         const Tone frame = active_empty ? border_tone : Tone{Palette::batch, Palette::bg, false};
         const Rect inner = canvas.box(body, title, frame, paper);
         if (!inner.empty()) {
@@ -418,14 +417,12 @@ std::string App::frame(int rows, int cols) {
     } else if (!body.empty() && screen == Screen::Claims) {
         const std::string api = db && db->project && db->project->claims_api ? *db->project->claims_api : "(no claimsApi)";
         const Tone frame = session ? Tone{Palette::claim, Palette::bg, false} : border_tone;
-        const Rect inner = canvas.box(body, " Claims  ·  live locks + try-lock  ·  i sign-in · L claim · A all batches ", frame, paper);
+        const Rect inner = canvas.box(body, " Claims  ·  live locks + try-lock ", frame, paper);
         std::vector<std::string> lines;
         lines.push_back("coordinator: " + api);
         lines.push_back("session:     " + (session ? session->handle : std::string("none")));
         lines.push_back("status:      " + claims_status);
         lines.push_back("locked now:  " + std::to_string(locked.size()) + " functions");
-        lines.emplace_back("");
-        lines.emplace_back("Keys: i sign-in · o sign-out · L claim selected · A claim ALL batches · y renew · x release · r refresh");
         lines.emplace_back("");
         for (const auto& [id, handle] : locked) {
             lines.push_back("  " + handle + "  " + id);
@@ -528,7 +525,7 @@ std::string App::frame(int rows, int cols) {
         for (std::size_t index = 0; index < agent_kind_count; ++index) {
             lines.push_back(std::string(index == agent_sel ? "› " : "  ") + agent_label(agent_kinds[index]));
         }
-        overlay(" agents  ·  j/k enter · d default · esc ", lines, agent_sel);
+        overlay(" agents ", lines, agent_sel);
     }
     if (model_picker) {
         std::vector<std::string> lines;
@@ -536,7 +533,7 @@ std::string App::frame(int rows, int cols) {
         for (std::size_t index = start; index < provenance_model_count && index < start + 16; ++index) {
             lines.push_back(std::string(index == model_sel ? "› " : "  ") + provenance_models[index].label + "  " + provenance_models[index].slug);
         }
-        overlay(" model  ·  j/k enter · esc ", lines, model_sel > 8 ? 8 : model_sel);
+        overlay(" model ", lines, model_sel > 8 ? 8 : model_sel);
     }
     if (help) {
         const char* help_lines[] = {
