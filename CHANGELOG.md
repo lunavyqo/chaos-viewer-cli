@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Pane titles show state.** Keys stay in the controls row and the `?` help.
+
 - **The matched filter says `matched`.** The module title used `matches` for that
   filter.
 
