@@ -281,7 +281,7 @@ std::string App::frame(int rows, int cols) {
                                  tone);
         }
         const std::string mod_title = std::string(" Modules  (") +
-                                      (match_filter == MatchFilter::Matched       ? "matches · "
+                                      (match_filter == MatchFilter::Matched       ? "matched · "
                                        : match_filter == MatchFilter::Unmatched ? "unmatched · "
                                                                                 : "all · ") +
                                       module_sort_short(module_sort) + " · s · ←/→) ";
